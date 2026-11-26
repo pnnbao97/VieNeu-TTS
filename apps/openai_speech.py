@@ -357,8 +357,27 @@ def _speech_chunks(eng: Engine, req: SpeechRequest, rid: str, slot: _Slot) -> It
                  f"{total/audio_s:.2f}" if audio_s else "-", eng.active)
 
 
-def _audio_body(chunks: Iterator[np.ndarray], fmt: str, rate: int) -> Iterator[bytes]:
+def _speed_up(pcm: bytes, rate: int, speed: float) -> bytes:
+    """Pitch-preserving tempo change of s16le mono PCM via ffmpeg (local patch)."""
+    import subprocess
+    r = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "s16le", "-ar", str(rate), "-ac", "1", "-i", "-",
+                        "-filter:a", f"atempo={speed}", "-f", "s16le", "-"],
+                       input=pcm, capture_output=True, check=True)
+    return r.stdout
+
+
+def _audio_body(chunks: Iterator[np.ndarray], fmt: str, rate: int, speed: float = 1.0) -> Iterator[bytes]:
     try:
+        if fmt == "wav" and abs(speed - 1.0) > 1e-3:
+            raw = b"".join(_pcm16(c) for c in chunks)
+            pcm = _speed_up(raw, rate, speed) if len(raw) else raw
+            pcm = bytes(int(rate * float(os.environ.get("VIENEU_LEADIN", "0.6"))) * 2) + pcm        # 600 ms lead-in: players clip the first moments
+            h = bytearray(_wav_header(rate))
+            struct.pack_into("<I", h, 4, 36 + len(pcm))    # real sizes, so the player knows the duration
+            struct.pack_into("<I", h, len(h) - 4, len(pcm))
+            yield bytes(h)
+            yield pcm
+            return
         if fmt == "wav":
             yield _wav_header(rate)
         for c in chunks:
@@ -383,6 +402,51 @@ def _sse_body(chunks: Iterator[np.ndarray], fmt: str, rate: int) -> Iterator[byt
         chunks.close()
 
 
+# ── fragment stitching (local patch) ─────────────────────────────────────────
+# A client may cut a sentence mid-way and send the pieces as separate requests.
+# A piece that does not end a sentence is held for up to VIENEU_STITCH_HOLD
+# seconds; if the next piece arrives meanwhile, the two are spoken together as
+# one request and the held request returns a short silence. No follow-up →
+# the held piece is spoken alone, so nothing is lost.
+_STITCH_HOLD = float(os.environ.get("VIENEU_STITCH_HOLD", "2.5"))
+_stitch_lock = threading.Lock()
+_stitch_pending: dict = {}   # voice -> {"text": str, "event": Event, "taken": bool}
+_SENTENCE_END = re.compile(r"[.!?…:;\"”’)\]]\s*$")
+
+
+def _stitch(req: "SpeechRequest") -> bool:
+    """Merge held text into ``req.input``. Returns True if this request was
+    absorbed by a later one (so it must answer with silence)."""
+    key = req.voice or ""
+    with _stitch_lock:
+        prev = _stitch_pending.pop(key, None)
+        if prev is not None:
+            prev["taken"] = True
+            prev["event"].set()
+            req.input = f'{prev["text"].rstrip()} {req.input.lstrip()}'
+        if _SENTENCE_END.search(req.input.strip()):
+            return False
+        mine = {"text": req.input, "event": threading.Event(), "taken": False}
+        _stitch_pending[key] = mine
+    mine["event"].wait(_STITCH_HOLD)
+    with _stitch_lock:
+        if mine["taken"]:
+            return True
+        if _stitch_pending.get(key) is mine:
+            del _stitch_pending[key]
+    return False
+
+
+def _silence_body(fmt: str, rate: int) -> Iterator[bytes]:
+    pcm = bytes(int(rate * 0.1) * 2)
+    if fmt == "wav":
+        h = bytearray(_wav_header(rate))
+        struct.pack_into("<I", h, 4, 36 + len(pcm))
+        struct.pack_into("<I", h, len(h) - 4, len(pcm))
+        yield bytes(h)
+    yield pcm
+
+
 @app.post("/v1/audio/speech", dependencies=[Depends(_auth)])
 def speech(req: SpeechRequest):
     eng = engine()
@@ -398,19 +462,23 @@ def speech(req: SpeechRequest):
     if eng.stream_error() is not None:
         # Say so now: once the 200 headers are out, a failure only truncates the body.
         raise HTTPException(503, "speech engine is down; restart the server (see /health)")
+    if req.stream_format == "audio" and _STITCH_HOLD > 0 and _stitch(req):
+        return StreamingResponse(_silence_body(fmt, req.sample_rate),
+                                 media_type="audio/wav" if fmt == "wav" else "audio/pcm")
     rid = f"spk-{uuid.uuid4().hex[:8]}"
+    log.info("%s input=%r", rid, req.input)
     eng.acquire()   # 429 if the server is full; released when the stream ends
     slot = _Slot(eng)
     chunks = _speech_chunks(eng, req, rid, slot)
     headers = {"X-Request-Id": rid, "X-Sample-Rate": str(req.sample_rate), "Cache-Control": "no-store"}
-    ignored = [k for k in ("speed", "instructions") if getattr(req, k) is not None]
+    ignored = [k for k in ("instructions",) if getattr(req, k) is not None]
     if ignored:
         headers["X-VieNeu-Ignored"] = ",".join(ignored)
     if req.stream_format == "sse":
         return _SpeechResponse(_sse_body(chunks, fmt, req.sample_rate), slot,
                                media_type="text/event-stream", headers=headers)
     media = "audio/wav" if fmt == "wav" else "audio/pcm"
-    return _SpeechResponse(_audio_body(chunks, fmt, req.sample_rate), slot, media_type=media, headers=headers)
+    return _SpeechResponse(_audio_body(chunks, fmt, req.sample_rate, req.speed or float(os.environ.get("VIENEU_SPEED", "1.0"))), slot, media_type=media, headers=headers)
 
 
 # ── discovery ────────────────────────────────────────────────────────────────
@@ -429,6 +497,13 @@ def models():
 @app.get("/v1/voices", dependencies=[Depends(_auth)])
 def voices():
     return {"object": "list", "data": engine().voices()}
+
+
+# Same list in the shape Chatterbox-style clients read ({"voices": [{id, display_name}]}).
+@app.get("/v1/audio/voices", dependencies=[Depends(_auth)])
+def audio_voices():
+    return {"voices": [{"id": v["id"], "display_name": f'{v["name"]} - {v.get("description", "")}'.rstrip(" -")}
+                       for v in engine().voices()]}
 
 
 # A voice name is a label: letters/digits (any script), spaces, dots, dashes,
