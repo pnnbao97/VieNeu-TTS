@@ -129,6 +129,27 @@ def strip_encoder_pad_frame(codes):
     return arr
 
 
+REF_MIN_SECONDS = 3.0   # README: 3–8 s of clean speech for voice cloning
+
+
+def warn_ref_duration(n_samples: int, sr: int, max_seconds: float, logger,
+                      min_seconds: float = REF_MIN_SECONDS) -> None:
+    """Warn once per enrollment if a reference clip is too short or will be trimmed.
+    Logging only: the caller trims with the same ``n_samples > int(max_seconds * sr)`` test.
+    Durations are rounded toward the message (ceil when trimming, floor when short) so a
+    clip just past a limit never prints as sitting on it."""
+    if sr <= 0:
+        return
+    dur = n_samples / sr
+    if n_samples > int(max_seconds * sr):
+        logger.warning("Reference audio is %.1f s; only the first %g s will be used for cloning.",
+                       math.ceil(n_samples * 10 / sr) / 10, max_seconds)
+    elif min_seconds < max_seconds and dur < min_seconds:
+        logger.warning("Reference audio is only %.1f s; cloning quality may degrade "
+                       "(%g–%g s of clean speech recommended).",
+                       math.floor(n_samples * 10 / sr) / 10, min_seconds, max_seconds)
+
+
 # Codec chạy 12.5 frame/giây. Chunk rất ngắn thì công thức tuyến tính theo phoneme
 # vẫn quá hào phóng ("chào" -> 40 frame = 3.2s toàn phần bịa), nên chặn thêm một
 # trần theo SỐ TIẾNG (âm tiết): 13 frame (~1s) cho 1 tiếng, +5 frame mỗi tiếng
