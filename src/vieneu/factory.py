@@ -11,9 +11,14 @@ def Vieneu(mode="v3turbo", **kwargs):
               48M-parameter flow model for WEAK CPUs where v3 Turbo is too slow.
               Preset voices + voice cloning; English / code-switched text is
               noticeably weaker than v3 Turbo. Pick it only when Turbo can't keep up.
-              Other modes need extras (``pip install vieneu[gpu]``):
-              'standard' (CPU/GPU-GGUF), 'fast' (GPU-LMDeploy), 'turbo'/'turbo_gpu',
-              'remote' (API), 'xpu' (Intel GPU).
+              Legacy v1/v2 modes: 'standard' (CPU/GPU-GGUF), 'fast' (GPU-LMDeploy),
+              'turbo'/'turbo_gpu', 'remote' (API), 'xpu' (Intel GPU). Extra installs:
+              'turbo' and GGUF 'standard' need ``llama-cpp-python``; 'fast' needs
+              ``lmdeploy`` plus ``"vieneu[legacy]"``; 'turbo_gpu', 'remote',
+              non-GGUF 'standard' and voice cloning in 'standard' need
+              ``"vieneu[legacy]"`` ('turbo_gpu' uses ``lmdeploy`` only with
+              ``backend='lmdeploy'``); 'xpu' needs the Intel XPU torch build
+              (``requirements_xpu.txt``).
         **kwargs: Arguments for chosen class
 
     Returns:
