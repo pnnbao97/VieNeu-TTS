@@ -1,0 +1,67 @@
+# VieNeu-TTS — cloud API cho 5sone (Dokploy, CPU-only)
+# =====================================================
+# File này COPY vào GỐC fork VieNeu-TTS (cùng cấp với pyproject.toml), rồi
+# Dokploy trỏ Compose Path = "compose.dokploy.yml".
+#
+# Vì sao không dùng thẳng docker/docker-compose.yml của upstream:
+#   upstream chia service theo `profiles` (api-cpu / api-gpu). Lệnh mặc định của
+#   Dokploy KHÔNG truyền --profile, nên cần một file compose phẳng, một service,
+#   không profile — đúng một container để Dokploy quản lý domain/health.
+#
+# CPU (torch-free ONNX): RTF ~0.5 — hợp với LUỒNG SINH TRƯỚC & CACHE (đọc 1 câu
+# ~1-2s), KHÔNG hợp streaming realtime nhiều học viên cùng lúc. Muốn realtime
+# 16 luồng thì phải có GPU NVIDIA (đổi sang docker/Dockerfile.gpu + api-gpu).
+#
+# Dokploy quản lý .env: các biến trong tab Environment được ghi vào `.env` cạnh
+# file này; compose nội suy qua ${VAR} bên dưới.
+
+services:
+  tts:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.cpu
+    command: ["python", "-m", "apps.openai_speech"]
+    restart: unless-stopped
+
+    environment:
+      HF_HOME: /home/app/.cache/huggingface
+      PYTHONUNBUFFERED: "1"
+      # Server mặc định chỉ nghe loopback; phải là 0.0.0.0 thì Traefik mới tới được.
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      # CPU/torch-free, chọn ONNX Runtime.
+      VIENEU_BACKEND: onnx
+      VIENEU_PRECISION: ${VIENEU_PRECISION:-fp32}
+      # fp32 CPU giữ được 1 luồng realtime; int8 thì 2. Sinh trước & cache nên để 1.
+      VIENEU_MAX_STREAMS: ${VIENEU_MAX_STREAMS:-1}
+      VIENEU_QUEUE: ${VIENEU_QUEUE:-8}
+      VIENEU_QUEUE_TIMEOUT: ${VIENEU_QUEUE_TIMEOUT:-30}
+      # BẮT BUỘC: nếu để trống, API mở công khai không xác thực.
+      # `:?` làm deploy fail rõ ràng khi biến chưa đặt — cố ý, đừng bỏ.
+      VIENEU_API_KEY: ${VIENEU_API_KEY:?VIENEU_API_KEY phải được đặt trong Dokploy Environment}
+      VIENEU_WATERMARK: ${VIENEU_WATERMARK:-1}
+
+    # expose (không phải ports): chỉ mở trong mạng Docker, Traefik định tuyến vào.
+    expose:
+      - "8000"
+
+    volumes:
+      # Cache model HuggingFace: named volume → không tải lại model mỗi lần deploy.
+      - hf_cache:/home/app/.cache/huggingface
+
+    healthcheck:
+      test:
+        ["CMD", "python", "-c",
+         "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      # Lần chạy đầu tải model (~vài phút); các lần sau load ~20s.
+      start_period: 600s
+      retries: 5
+
+volumes:
+  hf_cache:
+
+# Không khai báo `networks:` ở đây — Dokploy tự gắn dokploy-network + Traefik
+# labels khi bạn thêm Domain trong tab Domains (Method 1, khuyến nghị).
+# Không đặt `container_name` (Dokploy cảnh báo sẽ hỏng logs/metrics).
