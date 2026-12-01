@@ -7,6 +7,7 @@ which provides a unified, tested, and maintained Vietnamese G2P pipeline.
 import functools
 import logging
 import re
+import unicodedata
 from typing import Optional
 from sea_g2p import SEAPipeline, G2P, Normalizer, punc_norm
 
@@ -113,13 +114,76 @@ def phonemize_text(text: str) -> str:
     return _phonemize_cached(text)
 
 
+# ---------------------------------------------------------------------------
+# User phoneme overrides (phoneme_dict)
+# ---------------------------------------------------------------------------
+# sea-g2p's G2P.phonemize_batch accepts phoneme_dict but has ignored it since
+# its Rust port (sea-g2p e1a88c4), so overrides are spliced in here instead:
+# words matching a key (whole word, case-insensitive, NFC; keys are matched
+# against the NORMALIZED text) get the user's phonemes, every other span goes
+# through sea-g2p unchanged. <en>…</en> spans from the normalizer are left alone.
+def _compile_phoneme_dict(phoneme_dict: Optional[dict]):
+    """``{word: phonemes}`` -> ``(pattern, {normalized_key: phonemes})`` or ``None``."""
+    entries = {}
+    for k, v in (phoneme_dict or {}).items():
+        key = " ".join(unicodedata.normalize("NFC", k).lower().split())
+        if key and v.strip():
+            entries[key] = v.strip()
+    if not entries:
+        return None
+    keys = sorted(entries, key=len, reverse=True)  # longest first: "chánh niệm" before "chánh"
+    alts = "|".join(r"\s+".join(map(re.escape, k.split())) for k in keys)
+    # "word'word" is one token for sea-g2p, so "google" must not match in "Google's".
+    pattern = rf"(<en>.*?</en>)|(?<!\w)(?<!\w['’])({alts})(?!['’]?\w)"
+    return re.compile(pattern, re.IGNORECASE), entries
+
+
+def _g2p_with_overrides(text: str, compiled, punc_norm_: bool = False) -> str:
+    """G2P an already-normalized ``text``, splicing user phonemes for dict words."""
+    pattern, entries = compiled
+    text = unicodedata.normalize("NFC", text)
+    if punc_norm_:
+        text = punc_norm(text)  # same as G2P(punc_norm=True), applied before splitting
+    pieces, pos = [], 0  # (is_override, text_or_phonemes)
+    for m in pattern.finditer(text):
+        # <en>…</en>, or an IGNORECASE-only match such as "İ" for key "i": leave to sea-g2p
+        ph = m.group(2) and entries.get(" ".join(m.group(2).lower().split()))
+        if not ph:
+            continue
+        pieces.append((False, text[pos:m.start()]))
+        pieces.append((True, ph))
+        pos = m.end()
+    pieces.append((False, text[pos:]))
+    spans = [p for is_ov, p in pieces if not is_ov and p.strip()]
+    phoned = iter(_get_g2p().phonemize_batch(spans, punc_norm=False) if spans else [])
+    out = ""
+    for is_ov, p in pieces:
+        ph = p if is_ov else (next(phoned) if p.strip() else "")
+        if not ph:
+            continue
+        if not out:
+            out = ph
+        elif ph[0] in _ATTACHING_PUNCT:
+            out += ph  # "XXX" + ", nˈiɛ6m." -> "XXX, nˈiɛ6m." (sea-g2p spacing)
+        else:
+            out += " " + ph
+    return out
+
+
+def _phonemize_one(text: str, punc_norm_: bool, compiled) -> str:
+    """Normalize + G2P one text; identical to ``_phonemize_cached`` when ``compiled`` is None."""
+    if compiled is None:  # same call forms as before -> shares lru_cache entries
+        return _phonemize_cached(text) if punc_norm_ else _phonemize_cached(text, punc_norm=False)
+    return _g2p_with_overrides(_get_normalizer().normalize(text, punc_norm=punc_norm_), compiled)
+
+
 # Chốt dấu câu cuối cho MỘT chunk = đúng quy tắc punc_norm của sea-g2p (single
 # source of truth, không tự viết lại): câu < 5 từ ép về một ".", câu dài thêm
 # "." nếu chưa kết thúc bằng , . ! ?. Áp dụng đồng nhất cho chunk text & phoneme
 # (kể cả chunk kết thúc bằng emotion token "<|emotion_k|>" -> "<|emotion_k|>.").
 
 
-def phonemize_text_with_emotions(text: str) -> str:
+def phonemize_text_with_emotions(text: str, *, phoneme_dict: Optional[dict] = None) -> str:
     """Phonemize ``text`` while preserving inline non-verbal cues as emotion tokens.
 
     Same as :func:`phonemize_text`, but inline cues ``[cười]``/``[thở dài]``/
@@ -128,9 +192,15 @@ def phonemize_text_with_emotions(text: str) -> str:
     ``<|emotion_3|>`` in the phoneme stream instead of being spelled out. Used by the
     v3 Turbo emotion checkpoint. Spacing matches the training data exactly: one
     space before the token, with following punctuation attached.
+
+    ``phoneme_dict`` (optional) maps words to phonemes that replace sea-g2p's
+    output, e.g. ``{"chánh": "tʃˈeɜɲ"}``. Keys are whole words (or space-separated
+    phrases) matched case-insensitively against the normalized text; values are
+    inserted verbatim. ``None``/``{}`` gives exactly the default output.
     """
+    compiled = _compile_phoneme_dict(phoneme_dict)
     if "[" not in text and "<|emotion_" not in text:
-        return _phonemize_cached(text)  # fast path: no cues → plain cached phonemize
+        return _phonemize_one(text, True, compiled)  # fast path: no cues (cached w/o dict)
     out = ""
     for i, part in enumerate(_EMOTION_SPLIT_RE.split(text)):
         token = _emotion_tag_token(part) if i % 2 == 1 else None
@@ -140,7 +210,7 @@ def phonemize_text_with_emotions(text: str) -> str:
         # Fragment giữa các emotion token: KHÔNG ép punc_norm để tránh chèn "."
         # vào giữa câu — giữ đúng spacing/format khớp dữ liệu train của checkpoint
         # emotion. (Toàn chunk đã được split sentence-aware trước đó.)
-        ph = _phonemize_cached(part, punc_norm=False) if part and part.strip() else ""
+        ph = _phonemize_one(part, False, compiled) if part and part.strip() else ""
         if not ph:
             continue
         if not out:
@@ -167,23 +237,25 @@ def phonemize_batch(
         skip_normalize: If True, assume the texts are already normalized
                         (i.e. only run G2P, not the normalizer).
         phoneme_dict:   Optional custom {word: phoneme} dict that overrides
-                        the built-in dictionary for specific words.
+                        the built-in dictionary for specific words (whole-word,
+                        case-insensitive, matched after normalization; see
+                        :func:`phonemize_text_with_emotions`).
     """
     if not texts:
         return []
 
     g2p = _get_g2p()
+    compiled = _compile_phoneme_dict(phoneme_dict)
 
     # punc_norm LUÔN bật ở tầng G2P: kể cả text đã normalize sẵn (skip_normalize)
     # hay thiếu dấu câu, chuỗi phones vẫn kết thúc bằng "." hợp lệ.
-    if skip_normalize:
-        # Texts are pre-normalized — only run the G2P layer
-        return g2p.phonemize_batch(texts, punc_norm=True, phoneme_dict=phoneme_dict)
-    else:
+    if not skip_normalize:
         # Full pipeline: normalize (punc_norm) then G2P (punc_norm)
         normalizer = _get_normalizer()
-        normalized = [normalizer.normalize(t) for t in texts]
-        return g2p.phonemize_batch(normalized, punc_norm=True, phoneme_dict=phoneme_dict)
+        texts = [normalizer.normalize(t) for t in texts]
+    if compiled is None:
+        return g2p.phonemize_batch(texts, punc_norm=True)
+    return [_g2p_with_overrides(t, compiled, punc_norm_=True) for t in texts]
 
 
 def phonemize_with_dict(
