@@ -33,11 +33,22 @@ from .modeling_v3_turbo import VieNeuV3TurboForTTS, _sample_token
 from .capture_lock import CAPTURE_LOCK, gpu_work
 from .rep_history import DEFAULT_REP_WINDOW, RepetitionHistory
 from vieneu_utils.core_utils import (BABBLE_MAX_RETRIES, CODEC_SAMPLES_PER_FRAME, babble_suspect,
-                                     babble_prefer, babble_log_line, warn_ref_duration)
+                                     babble_prefer, babble_log_line, warn_ref_duration,
+                                     trust_remote_code_enabled)
 import logging
 
 # Reference clips longer than this are trimmed before enrollment.
 _MAX_REF_SECONDS = 8.0
+
+# The official MOSS audio tokenizer ships its modelling code in the repo (config.json
+# auto_map), so it is loaded with trust_remote_code=True by exact repo id. Any other
+# ``moss_tokenizer_path`` is caller-supplied and runs its repo's Python only with
+# VIENEU_TRUST_REMOTE_CODE=1 (GHSA-v89x-433c-4w5r).
+TRUSTED_MOSS_TOKENIZER = "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano"
+
+
+def moss_trust_remote_code(moss_tokenizer_path) -> bool:
+    return str(moss_tokenizer_path) == TRUSTED_MOSS_TOKENIZER or trust_remote_code_enabled()
 
 
 class VieNeuTTSv3Turbo:
@@ -67,7 +78,10 @@ class VieNeuTTSv3Turbo:
         from transformers import AutoTokenizer, AutoModel
         tok_path = tokenizer_path or checkpoint_path
         tok_sub = None if tokenizer_path else (model_subfolder or None)
-        self.tokenizer = AutoTokenizer.from_pretrained(tok_path, subfolder=tok_sub or "", trust_remote_code=True)
+        # The v3 Turbo tokenizer is a stock PreTrainedTokenizerFast (no auto_map); a
+        # caller-supplied checkpoint must not run its own code unless opted in.
+        self.tokenizer = AutoTokenizer.from_pretrained(tok_path, subfolder=tok_sub or "",
+                                                       trust_remote_code=trust_remote_code_enabled())
         self.config = VieNeuV3TurboConfig.from_pretrained(checkpoint_path, subfolder=model_subfolder or "")
         # Weights live in a subfolder, so the Hub's download counter (which keys on the
         # root config.json) wouldn't register the load — touch the root file once so each
@@ -79,7 +93,8 @@ class VieNeuTTSv3Turbo:
             except Exception:
                 pass
         self.model = load_v3_turbo_checkpoint(checkpoint_path, device=self.device, dtype=self.dtype, subfolder=model_subfolder).eval()
-        self.audio_tokenizer = AutoModel.from_pretrained(moss_tokenizer_path, trust_remote_code=True).to(self.device).eval()
+        self.audio_tokenizer = AutoModel.from_pretrained(
+            moss_tokenizer_path, trust_remote_code=moss_trust_remote_code(moss_tokenizer_path)).to(self.device).eval()
 
         self.default_style = "tu_nhien"
 

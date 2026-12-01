@@ -406,7 +406,9 @@ def load_model(backbone_choice: str, codec_choice: str, device_choice: str,
         # Override LMDeploy if custom
         if custom_loading:
              if is_custom_v3_turbo:
-                 # v3 Turbo always uses its dedicated PyTorch/ONNX engine.
+                 # v3 Turbo always uses its dedicated PyTorch/ONNX engine, which
+                 # enforces trust_remote_code_enabled() itself: a typed-in repo cannot
+                 # run its own Python unless VIENEU_TRUST_REMOTE_CODE=1.
                  use_lmdeploy = False
              elif "gguf" in backbone_config['repo'].lower() or "v2-turbo" in backbone_config['repo'].lower():
                  # GGUF must use Standard/Turbo backend
