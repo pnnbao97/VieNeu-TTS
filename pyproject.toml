@@ -64,8 +64,9 @@ authors = [
 ]
 requires-python = ">=3.10"
 # Minimal, TORCH-FREE core. `pip install vieneu` runs VieNeu-TTS v3 Turbo on CPU
-# via ONNX Runtime. GPU (v3 Turbo PyTorch backend): `pip install vieneu[cuda]`;
-# legacy backends (llama-cpp, lmdeploy, librosa, neucodec) live in the [legacy] extra.
+# via ONNX Runtime. GPU (v3 Turbo PyTorch backend): `pip install "vieneu[cuda]"`;
+# legacy backends: the [legacy] extra ships torch, torchaudio, transformers and
+# neucodec; lmdeploy and llama-cpp-python are in no extra, install them separately.
 dependencies = [
     "sea-g2p>=0.9.1", # phonemizer (Rust, torch-free) — cần hàm punc_norm() (>=0.7.11)
     "onnxruntime>=1.20.0", # runs the v3 transformers + MOSS codec

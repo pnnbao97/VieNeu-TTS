@@ -71,7 +71,7 @@ class FastVieNeuTTS(BaseVieneuTTS):
             from lmdeploy import pipeline, TurbomindEngineConfig, GenerationConfig
         except ImportError as e:
             raise ImportError(
-                "Failed to import `lmdeploy`. Install with: pip install vieneu[gpu]"
+                'Failed to import `lmdeploy`. Install with: pip install lmdeploy "vieneu[legacy]"'
             ) from e
 
         backend_config = TurbomindEngineConfig(

@@ -16,8 +16,7 @@ def _load_ref_mono(ref_audio_path: Union[str, Path], target_sr: int) -> np.ndarr
     """Load a reference clip as mono float32 resampled to ``target_sr``.
 
     Prefers ``librosa`` when present, but falls back to ``soundfile`` + ``soxr``
-    (both core deps) so voice cloning works without the optional ``[gpu]`` extra
-    that ships librosa.
+    (both core deps) so voice cloning still works when librosa is unavailable.
     """
     try:
         import librosa
@@ -111,7 +110,7 @@ class BaseVieneuTTS(ABC):
             raise ImportError(
                 f"Codec '{codec_repo}' requires PyTorch. \n"
                 "To remain lightweight in Remote mode, please use 'neuphonic/neucodec-onnx-decoder-int8'. \n"
-                "Or install torch via: pip install vieneu[gpu]"
+                'Or install torch + neucodec via: pip install "vieneu[legacy]"'
             )
 
 
