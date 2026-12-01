@@ -34,7 +34,8 @@ from typing import Generator, List, Optional, Tuple, Union
 import numpy as np
 
 from .rep_history import DEFAULT_REP_WINDOW, RepetitionHistory
-from vieneu_utils.core_utils import (BABBLE_MAX_RETRIES, babble_suspect, babble_prefer, babble_log_line, CODEC_SAMPLES_PER_FRAME, pad_to_codec_frame)
+from vieneu_utils.core_utils import (BABBLE_MAX_RETRIES, babble_suspect, babble_prefer, babble_log_line, CODEC_SAMPLES_PER_FRAME, pad_to_codec_frame,
+                                     warn_ref_duration)
 import logging
 
 _V3_REPO = "pnnbao-ump/VieNeu-TTS-v3-Turbo"
@@ -368,6 +369,7 @@ class OnnxV3LiteEngine:
                           ) -> Tuple[np.ndarray, Optional[np.ndarray]]:
         """Enroll a voice: trim → optional denoise → ``(speaker_emb, ref_codes)``."""
         wav, sr = self._load_mono(ref_audio, sr)                    # (n,) float32
+        warn_ref_duration(wav.shape[-1], sr, max_seconds, logging.getLogger("Vieneu.V3Turbo.ONNX"))
         if wav.shape[-1] > int(max_seconds * sr):
             wav = wav[: int(max_seconds * sr)]
         if denoise and self.denoiser is not None:

@@ -33,7 +33,7 @@ from .modeling_v3_turbo import VieNeuV3TurboForTTS, _sample_token
 from .capture_lock import CAPTURE_LOCK, gpu_work
 from .rep_history import DEFAULT_REP_WINDOW, RepetitionHistory
 from vieneu_utils.core_utils import (BABBLE_MAX_RETRIES, CODEC_SAMPLES_PER_FRAME, babble_suspect,
-                                     babble_prefer, babble_log_line)
+                                     babble_prefer, babble_log_line, warn_ref_duration)
 import logging
 
 # Reference clips longer than this are trimmed before enrollment.
@@ -140,6 +140,7 @@ class VieNeuTTSv3Turbo:
         ``(speaker_emb, ref_codes)``. Compute once and reuse for every chunk.
         """
         wav, sr = self._load_mono(ref_audio, sr)
+        warn_ref_duration(wav.shape[-1], sr, max_seconds, logging.getLogger("Vieneu.V3Turbo"))
         if wav.shape[-1] > int(max_seconds * sr):
             wav = wav[..., : int(max_seconds * sr)]
         if denoise and self.denoiser is not None:
