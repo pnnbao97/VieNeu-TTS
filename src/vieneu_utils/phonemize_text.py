@@ -24,7 +24,7 @@ RE_NEWLINE_SPLIT = re.compile(r"[\r\n]+")
 # in the PHONEME stream as special tokens. In the *text* they appear as bracketed
 # tags; phonemization must leave them as the matching <|emotion_k|> token instead
 # of spelling the bracketed words out. The mapping + spacing reproduce the
-# training data (cột `phones` của VieNeu-TTS-1000h-in-the-wild-coded) EXACTLY.
+# training data (cột `phones`) EXACTLY.
 #
 #   [chuckle]      / [cười]       -> <|emotion_1|>  (cười)
 #   [sigh]         / [thở dài]    -> <|emotion_2|>  (thở dài)
