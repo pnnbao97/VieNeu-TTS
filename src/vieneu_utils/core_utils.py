@@ -84,7 +84,7 @@ EDGE_FADE_S = 0.015      # fade cosine ở hai mép để không click
 
 # Trần số frame audio hợp lý cho MỘT chunk theo độ dài phoneme — chặn-trên đối
 # xứng với guard chặn-dưới MIN_FRAMES_PER_PHONE=0.25 bên v3_turbo_serve.engine.
-# Đo trên dataset pnnbao-ump/vi-tts-v3-finetune-mix (129,790 rows, 2026-08):
+# Đo trên dữ liệu fine-tune nội bộ (129,790 rows, 2026-08):
 # frames/ký-tự-phoneme p50=0.53, p99=1.10, p99.9=1.50; trần 24 + 2.0*len phủ
 # 99.9915% rows (11/129,790 vượt). Row rất ngắn có ratio cao vì chi phí cố định
 # (bin len<15: max 25 frames) — phần đó nằm trong slack. Chunk ngắn (1-2 từ) hay
