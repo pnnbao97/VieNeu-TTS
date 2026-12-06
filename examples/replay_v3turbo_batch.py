@@ -14,7 +14,7 @@ def _workspace_path(value):
     return path
 
 
-def main():
+def _parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inputs", type=Path, required=True,
                         help="Recorded batch, sampling settings and voice conditioning JSON")
@@ -40,6 +40,11 @@ def main():
         parser.error("--checkpoint must name an existing directory")
     if output_path.exists():
         parser.error("--out must name a new directory")
+    return inputs_path, output_path, expected_codes_path, checkpoint_path
+
+
+def main():
+    inputs_path, output_path, expected_codes_path, checkpoint_path = _parse_args()
 
     import numpy as np
     import soundfile as sf
