@@ -55,8 +55,9 @@ def test_default_path_leaves_samples_intact(monkeypatch):
 
 def test_stream_rejects_guard_before_generating_any_audio():
     sdk = object.__new__(v3turbo.V3TurboVieNeuTTS)
+    stream = sdk.infer_stream("hello", content_guard=lambda *args: None)
     with pytest.raises(ValueError, match="already emitted"):
-        next(sdk.infer_stream("hello", content_guard=lambda *args: None))
+        next(stream)
 
 
 def test_whisper_guard_coordinates_with_cuda_capture_lock():

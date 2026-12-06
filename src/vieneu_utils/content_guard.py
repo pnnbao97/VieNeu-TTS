@@ -111,7 +111,6 @@ class WhisperTailGuard:
         if not len(audio) or not _tokens(text):
             return audio
         CAPTURE_LOCK.ensure_not_held("WhisperTailGuard")
-        with self._lock:
-            with CAPTURE_LOCK.shared():
-                result = self._transcribe(audio, sample_rate)
+        with self._lock, CAPTURE_LOCK.shared():
+            result = self._transcribe(audio, sample_rate)
         return trim_unrequested_tail(audio, sample_rate, text, result["chunks"])
