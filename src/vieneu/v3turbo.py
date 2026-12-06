@@ -19,6 +19,8 @@ from typing import Any, Dict, Generator, List, Optional, Tuple, Union
 
 import numpy as np
 
+from vieneu_utils.math_text import normalize_math_text
+
 from .base import BaseVieneuTTS
 from ._v3_turbo_engine.rep_history import DEFAULT_REP_WINDOW
 from vieneu_utils.phonemize_text import (
@@ -630,6 +632,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         batch_size: Optional[int] = None,   # GPU: trần chunk/forward (None → self.max_batch_size; 1 → tắt batch)
         *,
         phoneme_dict: Optional[dict] = None,
+        math_mode: bool = False,
         **kwargs: Any,
     ) -> np.ndarray:
         """Synthesize ``text`` into one 48 kHz waveform.
@@ -641,7 +644,12 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         ``phoneme_dict`` optionally overrides the phonemes of specific words, e.g.
         ``{"chánh": "tʃˈeɜɲ"}`` (whole word, case-insensitive, matched after text
         normalization; see :func:`~vieneu_utils.phonemize_text.phonemize_text_with_emotions`).
+        ``math_mode=True`` verbalizes explicitly marked math (``<math>…</math>``,
+        dollar or LaTeX delimiters) before normalization and chunking. Unsupported
+        notation raises ``MathTextError`` before synthesis. See ``docs/math.md``.
         """
+        if math_mode:
+            text = normalize_math_text(text)
         speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
 
         chunks, gaps = normalize_to_chunks_v3_with_gaps(text, max_chars=max_chars)
@@ -683,6 +691,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         apply_watermark: bool = True,
         *,
         phoneme_dict: Optional[dict] = None,
+        math_mode: bool = False,
         **kwargs: Any,
     ) -> Generator[np.ndarray, None, None]:
         """Synthesize ``text`` and yield 48 kHz float32 audio as it is generated.
@@ -693,7 +702,12 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         many listeners at once — first audio in ~110-135 ms with up to 8
         streams on an RTX 3060. On CPU/ONNX the engine's own frame-level
         streaming runs, one call at a time. ``phoneme_dict``: see :meth:`infer`.
+        ``math_mode=True`` verbalizes explicitly marked math (``<math>…</math>``,
+        dollar or LaTeX delimiters) before normalization and chunking. Unsupported
+        notation raises ``MathTextError`` before synthesis. See ``docs/math.md``.
         """
+        if math_mode:
+            text = normalize_math_text(text)
         speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
         chunks, gaps = normalize_to_chunks_v3_with_gaps(text, max_chars=max_chars)
         pauses = gaps_to_silence(gaps)
@@ -808,6 +822,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         batch_size: Optional[int] = None,
         *,
         phoneme_dict: Optional[dict] = None,
+        math_mode: bool = False,
         **kwargs: Any,
     ) -> List[np.ndarray]:
         """Synthesize many texts, returning one waveform each (same order as ``texts``).
@@ -817,10 +832,15 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         ``batch_size`` — so even many short texts fill the batch and share forward steps.
         On CPU (ONNX) this runs sequentially. Output equals per-text ``infer`` (equivalent,
         not bit-identical to the single path, since sampling runs batched).
+        ``math_mode=True`` verbalizes explicitly marked math (``<math>…</math>``,
+        dollar or LaTeX delimiters) before normalization and chunking. Unsupported
+        notation raises ``MathTextError`` before synthesis. See ``docs/math.md``.
         """
         if not texts:
             return []
 
+        if math_mode:
+            texts = [normalize_math_text(t) for t in texts]
         speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
         bs = self.max_batch_size if batch_size is None else max(1, int(batch_size))
         sampling = dict(
