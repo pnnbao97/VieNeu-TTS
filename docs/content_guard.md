@@ -53,3 +53,6 @@ An application with its own recognizer can pass a callable to
 word-level `chunks` in Transformers format: `{"text": "word", "timestamp":
 (start_seconds, end_seconds)}`. `trim_unrequested_tail` exposes the same
 conservative correction without loading any recognizer.
+
+See [the #213 validation record](content_guard_validation.md) for the 64-clip
+A6000 results, preservation checks and measured verification cost.
