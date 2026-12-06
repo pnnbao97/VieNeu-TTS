@@ -48,7 +48,8 @@ def test_batch_keeps_order_and_empty_items(monkeypatch):
     seen.clear()
     sdk.infer_batch(["Ta có ích bình phương.", "", "Ta có a giao bê."], apply_watermark=False)
     assert phones == seen
-    assert len(result) == 3 and len(result[1]) == 0
+    assert len(result) == 3
+    assert len(result[1]) == 0
 
 
 @pytest.mark.parametrize("method", ["infer", "infer_stream", "infer_batch"])
@@ -92,4 +93,5 @@ def test_math_expansion_and_emotion_cues_match_manual_text_when_chunked(monkeypa
     spoken = "[cười] Trong bài này ta có ích bình phương. " * 8
     _call(sdk, "infer", spoken, max_chars=64)
     assert math_phones == seen
-    assert len(seen) > 1 and any("<|emotion_1|>" in p for p in seen)
+    assert len(seen) > 1
+    assert any("<|emotion_1|>" in p for p in seen)

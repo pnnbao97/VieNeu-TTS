@@ -34,7 +34,7 @@ _UNICODE = {"≥": "\\ge", "≤": "\\le", "≠": "\\ne", "≈": "\\approx",
             "α": "\\alpha", "β": "\\beta", "γ": "\\gamma", "θ": "\\theta", "π": "\\pi",
             "∑": "\\sum", "∫": "\\int",
             "²": "^ { 2 }", "³": "^ { 3 }"}
-_TOKEN = re.compile(r"\\[A-Za-z]+|\\[,;! ]|[0-9]+(?:\.[0-9]+)?|[A-Za-z]|[^\s]")
+_TOKEN = re.compile(r"\\[A-Za-z]+|\\[,;! ]|(?a:\d+(?:\.\d+)?)|[^\s]")
 _CLOSE = {"{": "}", "(": ")", "[": "]"}
 _SPACING = {r"\,", r"\;", r"\!", "\\ ", r"\quad", r"\qquad", r"\left", r"\right"}
 
@@ -48,12 +48,23 @@ def _number(token):
     return token  # The existing Vietnamese normalizer reads larger integers.
 
 
+def _interval_reading(opening, end, left, right):
+    if end not in (")", "]"):
+        raise MathTextError("Unclosed interval")
+    if opening == "[" and end == "]":
+        return f"đoạn từ {left} đến {right}"
+    if opening == "(" and end == ")":
+        return f"khoảng từ {left} đến {right}"
+    side = "trái" if opening == "[" else "phải"
+    return f"nửa khoảng từ {left} đến {right}, đóng bên {side}"
+
+
 class _Parser:
     def __init__(self, expression):
         if not expression.strip() or len(expression) > 4096:
             raise MathTextError("Math expressions must contain 1–4096 characters")
         # A Unicode radical covers the following contiguous symbol/number run.
-        expression = re.sub(r"([√∛])([A-Za-z]+|[0-9]+(?:\.[0-9]+)?)",
+        expression = re.sub(r"([√∛])([A-Za-z]+|(?a:\d+(?:\.\d+)?))",
                             lambda m: (r"\sqrt[3]" if m[1] == "∛" else r"\sqrt")
                             + "{" + m[2] + "}", expression)
         expression = "".join(f" {_UNICODE[c]} " if c in _UNICODE else c for c in expression)
@@ -146,13 +157,7 @@ class _Parser:
         if token in ("+", "-", r"\pm"):
             return {"+": "dương", "-": "âm", r"\pm": "cộng trừ"}[token] + " " + self.factor()
         if token.isascii() and token.isalpha() and len(token) == 1:
-            name = _LETTERS[token.lower()]
-            if token.lower() in "fgh" and self.peek() == "(":
-                self.take()
-                value = self.expression({")"})
-                self.expect(")")
-                return f"{name} của mở ngoặc {value} đóng ngoặc"
-            return name
+            return self.letter(token.lower())
         if token[0] in "0123456789":
             return _number(token)
         if token in _NAMES:
@@ -173,6 +178,15 @@ class _Parser:
             return self.group(token)
         raise MathTextError(f"Unsupported mathematical token: {token!r}")
 
+    def letter(self, token):
+        name = _LETTERS[token]
+        if token not in "fgh" or self.peek() != "(":
+            return name
+        self.take()
+        value = self.expression({")"})
+        self.expect(")")
+        return f"{name} của mở ngoặc {value} đóng ngoặc"
+
     def group(self, opening):
         closing = _CLOSE[opening]
         if opening in ("[", "("):
@@ -182,14 +196,7 @@ class _Parser:
                 self.take()
                 right = self.expression({")", "]", ","})
                 end = self.take()
-                if end not in (")", "]"):
-                    raise MathTextError("Unclosed interval")
-                if opening == "[" and end == "]":
-                    return f"đoạn từ {left} đến {right}"
-                if opening == "(" and end == ")":
-                    return f"khoảng từ {left} đến {right}"
-                side = "trái" if opening == "[" else "phải"
-                return f"nửa khoảng từ {left} đến {right}, đóng bên {side}"
+                return _interval_reading(opening, end, left, right)
             self.expect(closing)
             return f"mở ngoặc {left} đóng ngoặc"
         inside = self.expression({closing})

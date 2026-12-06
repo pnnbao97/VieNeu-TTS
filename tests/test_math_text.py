@@ -32,6 +32,9 @@ from vieneu_utils.math_text import MathTextError, normalize_math_text, verbalize
     ("1.50", "một phẩy năm không"),
     (r"\left[0,2\right]", "đoạn từ không đến hai"),
     (r"\alpha+\beta≈π", "an pha cộng bê ta xấp xỉ bằng pi"),
+    ("12.50+1", "12 phẩy năm không cộng một"),
+    ("√12.50", "căn bậc hai của 12 phẩy năm không, hết căn"),
+    ("A\u00a0∩\u2003B", "a giao bê"),
 ])
 def test_formulas(formula, expected):
     assert verbalize_math(formula) == expected
@@ -54,6 +57,7 @@ def test_complete_issue_inequality_keeps_both_sides():
     r"\unknown{x}", r"\input{file}", r"\begin{matrix}a\end{matrix}",
     "x^^2", "x_1_2", r"\sum_{i=1}a_i", r"\int_a^b f(x)", "x^12", "√", "(1,2,3)",
     "x" * 4097, "{" * 40 + "x" + "}" * 40, r"\sqrt" * 40 + "x",
+    "١٢", "１２", "√١٢",
 ])
 def test_invalid_or_unsupported_formulas_raise_without_dropping_tokens(formula):
     with pytest.raises(MathTextError):
