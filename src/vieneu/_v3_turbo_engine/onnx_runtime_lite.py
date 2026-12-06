@@ -52,6 +52,7 @@ _CODEC_FILES = [
 ]
 _MAX_REF_SECONDS = 8.0
 _STREAM_LEADIN_FRAMES = 4
+_DECODE_WINDOW = 25         # frames per streaming-codec call in _decode_codes (#241)
 
 
 class _Dev:
@@ -588,6 +589,14 @@ class OnnxV3LiteEngine:
 
     # ── codec (MOSS ONNX) ──────────────────────────────────────────────────────
     def _decode_codes(self, codes: np.ndarray) -> np.ndarray:
+        # Prefer the streaming decoder in 25-frame windows: bit-exact to decode_full,
+        # but decode_full's memory grows much faster than the audio and ONNX Runtime
+        # keeps it after the call (30 s of audio: 9.4 GB vs 1.45 GB, and slower). #241
+        if self.sess_codec_step is not None and self._codec_stream_spec is not None and len(codes):
+            c = np.asarray(codes)
+            state = self._stream_new_state()
+            return np.concatenate([self._stream_decode(c[i:i + _DECODE_WINDOW], state)
+                                   for i in range(0, len(c), _DECODE_WINDOW)])
         c = np.asarray(codes, dtype=np.int32)[None]                # (1, T, n_vq) — codec wants int32
         lens = np.array([c.shape[1]], dtype=np.int32)
         out = self.sess_codec_dec.run(None, {"audio_codes": c, "audio_code_lengths": lens})
