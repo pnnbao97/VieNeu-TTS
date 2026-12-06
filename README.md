@@ -292,6 +292,11 @@ audio = vieneu.infer(
 vieneu.save(audio, "cloned.wav")
 ```
 
+For completed v3 Turbo chunks that add words after the requested sentence, an
+optional [Whisper tail guard](docs/content_guard.md) can verify the text and trim
+an extra phrase at a confirmed quiet boundary. It loads an ASR model only when
+explicitly requested and adds transcription latency.
+
 ### Save & reuse a cloned voice
 
 Register a reference once with `add_voice`, then use it by name like a built-in voice.
