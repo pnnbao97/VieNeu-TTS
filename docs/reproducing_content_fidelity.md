@@ -15,20 +15,27 @@ library versions, checkpoint weight hash and resolved codec revision.
 Download and extract the evidence bundle from
 [#213](https://github.com/pnnbao97/VieNeu-TTS/issues/213) separately. The script
 does not bundle or redistribute its reference recording or voice conditioning.
-Use the `inputs.json` and recorded codes from that bundle:
+Extract the bundle inside the current working directory, for example into
+`outputs/issue-213-evidence`, then use its `inputs.json` and recorded codes:
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python -m examples.replay_v3turbo_batch \
-  --inputs /path/to/evidence/inputs.json \
-  --expected-codes /path/to/evidence/raw_0026.codes.npy \
+  --inputs outputs/issue-213-evidence/inputs.json \
+  --expected-codes outputs/issue-213-evidence/raw_0026.codes.npy \
   --out outputs/replay-213
 ```
 
 Run from an installed source checkout with the CUDA dependencies. The recorded
 environment uses PyTorch 2.8.0 and Transformers 4.57.6. The script downloads only
 the required files from the checkpoint revision in `inputs.json`; pass
-`--checkpoint /path/to/snapshot` to use a local snapshot containing `update/`.
+`--checkpoint path/to/snapshot` to use a local snapshot containing `update/`.
 Its actual weight hash is always recorded, including for a local snapshot.
+
+All command-line paths must resolve inside the current working directory,
+including symlink targets. Run from a common parent of the input and output
+directories when needed. The output directory must be new; replays do not
+overwrite existing results. The automatically downloaded checkpoint uses the
+standard Hugging Face cache.
 
 The input schema is the evidence bundle's format: `checkpoint_revision`, `seed`,
 `sampling`, `batch_frame_cap`, `target_index`, an ordered `batch` of rows with
