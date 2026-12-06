@@ -47,9 +47,8 @@ The 14 pure correction tests pass on Python 3.11 and 3.12. The focused SDK,
 correction, phoneme dictionary and babble guard suite passes all 42 tests on the
 A6000 host. The complete repository suite passes all 212 tests on Python 3.12
 (3 existing warnings, 39.03 seconds) after installing the declared
-`pytest-asyncio` test dependency. GitHub Actions could not start because of an
-account billing or spending-limit restriction, so this is host validation rather
-than a successful hosted CI run.
+`pytest-asyncio` test dependency. These results describe validation on the GPU
+host; hosted CI status is reported separately on the pull request.
 
 The SDK tests cover per-chunk execution before watermarking, batch ordering,
 empty batch items, unchanged default inference, rejection before streaming emits
