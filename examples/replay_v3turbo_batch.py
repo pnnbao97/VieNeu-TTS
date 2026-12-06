@@ -16,22 +16,29 @@ def _workspace_path(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--inputs", type=_workspace_path, required=True,
+    parser.add_argument("--inputs", type=Path, required=True,
                         help="Recorded batch, sampling settings and voice conditioning JSON")
-    parser.add_argument("--out", type=_workspace_path, required=True,
+    parser.add_argument("--out", type=Path, required=True,
                         help="New output directory inside the current working directory")
-    parser.add_argument("--checkpoint", type=_workspace_path,
+    parser.add_argument("--checkpoint", type=Path,
                         help="Local snapshot containing update/; otherwise download the recorded revision")
-    parser.add_argument("--expected-codes", type=_workspace_path,
+    parser.add_argument("--expected-codes", type=Path,
                         help="Optional recorded target RVQ codes (.npy) to compare with the replay")
     args = parser.parse_args()
-    if not args.inputs.is_file():
+    try:
+        inputs_path = _workspace_path(args.inputs)
+        output_path = _workspace_path(args.out)
+        expected_codes_path = _workspace_path(args.expected_codes) if args.expected_codes else None
+        checkpoint_path = _workspace_path(args.checkpoint) if args.checkpoint else None
+    except argparse.ArgumentTypeError as error:
+        parser.error(str(error))
+    if not inputs_path.is_file():
         parser.error("--inputs must name an existing file")
-    if args.expected_codes and not args.expected_codes.is_file():
+    if expected_codes_path and not expected_codes_path.is_file():
         parser.error("--expected-codes must name an existing file")
-    if args.checkpoint and not args.checkpoint.is_dir():
+    if checkpoint_path and not checkpoint_path.is_dir():
         parser.error("--checkpoint must name an existing directory")
-    if args.out.exists():
+    if output_path.exists():
         parser.error("--out must name a new directory")
 
     import numpy as np
@@ -41,13 +48,13 @@ def main():
     from huggingface_hub import snapshot_download
     from vieneu import Vieneu
 
-    data = json.loads(args.inputs.read_text(encoding="utf-8"))
+    data = json.loads(inputs_path.read_text(encoding="utf-8"))
     target = data["target_index"]
     if not 0 <= target < len(data["batch"]):
         raise ValueError("target_index must select a row in batch")
     if not torch.cuda.is_available():
         raise RuntimeError("This native CUDA batch reproduction requires a CUDA GPU")
-    checkpoint = args.checkpoint or Path(snapshot_download(
+    checkpoint = checkpoint_path or Path(snapshot_download(
         "pnnbao-ump/VieNeu-TTS-v3-Turbo", revision=data["checkpoint_revision"],
         allow_patterns=["update/*", "config.json", "speaker_encoder.onnx", "denoiser.onnx"],
     ))
@@ -59,7 +66,7 @@ def main():
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
     torch.set_float32_matmul_precision("highest")
-    args.out.mkdir(parents=True, exist_ok=False)
+    output_path.mkdir(parents=True, exist_ok=False)
     tts = Vieneu(mode="v3turbo", backbone_repo=str(checkpoint), model_subfolder="update",
                  device="cuda", backend="pytorch", dtype="float32",
                  max_batch_size=len(data["batch"]), max_streams=1, babble_retries=0)
@@ -97,8 +104,8 @@ def main():
         if len(codes) != len(requests) or len(waves) != len(requests):
             raise RuntimeError("Replay did not produce one decoded output per request")
         target_codes = codes[target]
-        sf.write(args.out / "target.wav", waves[target], 48000, subtype="FLOAT")
-        np.save(args.out / "target.codes.npy", target_codes)
+        sf.write(output_path / "target.wav", waves[target], 48000, subtype="FLOAT")
+        np.save(output_path / "target.codes.npy", target_codes)
         report = {
             "python": platform.python_version(), "torch": torch.__version__, "cuda": torch.version.cuda,
             "transformers": transformers.__version__, "gpu": torch.cuda.get_device_name(),
@@ -114,11 +121,11 @@ def main():
             "sgs_id": config.speech_generation_start_token_id,
             "trace": trace[:len(target_codes)],
         }
-        if args.expected_codes:
-            expected = np.load(args.expected_codes, allow_pickle=False)
+        if expected_codes_path:
+            expected = np.load(expected_codes_path, allow_pickle=False)
             report.update(expected_frames=len(expected),
                           expected_codes_identical=bool(np.array_equal(target_codes, expected)))
-        (args.out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        (output_path / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(json.dumps({key: value for key, value in report.items()
                           if key not in ("trace", "frames_per_row")}, indent=2))
     finally:
