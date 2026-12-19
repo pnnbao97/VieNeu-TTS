@@ -39,6 +39,19 @@ def test_gpu_history_matches_deque_history(window):
                 assert _seen(gpu, b, ch) == set(ref[b][ch])
 
 
+@pytest.mark.parametrize("temperature", [0.0, -0.1])
+def test_single_token_greedy_matches_batched_after_penalty(temperature):
+    pytest.importorskip("transformers")
+    from vieneu._v3_turbo_engine.modeling_v3_turbo import _sample_token
+
+    logits = torch.tensor([4.0, 3.0, -1.0])
+    expected = _sample_batched(logits[None].clone(), temperature, 2, 0.95, 2.0, [{0}])
+    state = torch.random.get_rng_state()
+    actual = _sample_token(logits, temperature, 2, 0.95, 2.0, {0})
+    assert torch.equal(torch.random.get_rng_state(), state)
+    assert actual.ndim == 0 and actual.item() == expected.item() == 1
+
+
 def test_gpu_history_penalises_like_the_host_sampler():
     """Cùng logits, cùng lịch sử → cùng logits sau phạt (greedy để so được)."""
     B, n_vq, V = 2, 2, 32

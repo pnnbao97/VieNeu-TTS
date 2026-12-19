@@ -242,8 +242,9 @@ def _sample_token(logits: torch.Tensor, temperature: float=1.0, top_k: int=0, to
         sel = logits[idx]
         logits = logits.clone()
         logits[idx] = torch.where(sel < 0, sel * repetition_penalty, sel / repetition_penalty)
-    if temperature > 0:
-        logits = logits / temperature
+    if temperature <= 0:
+        return logits.argmax(dim=-1)
+    logits = logits / temperature
     # top_k FIRST, then top_p + softmax + multinomial over just the k candidates instead
     # of the full vocab. Mathematically identical (same support & probabilities to ~1e-7)
     # but avoids a full-vocab sort/scatter each call — ~1.5x faster sampling, which is
