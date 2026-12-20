@@ -1,3 +1,4 @@
+from vieneu_utils.phonemize_text import prepare_math_text
 import os
 import numpy as np
 import logging
@@ -187,7 +188,9 @@ class TurboGPUVieNeuTTS(BaseTurboVieNeuTTS):
         new_tokens = output_tokens[0, inputs['input_ids'].shape[-1]:].cpu()
         return self.tokenizer.decode(new_tokens, skip_special_tokens=True)
 
-    def infer(self, text: str, voice: Optional[Any] = None, ref_codes: Optional[Any] = None, temperature: float = 0.4, top_k: int = 50, max_chars: int = 256, skip_normalize: bool = False, skip_phonemize: bool = False, show_progress: bool = True, apply_watermark: bool = True, **kwargs) -> np.ndarray:
+    def infer(self, text: str, voice: Optional[Any] = None, ref_codes: Optional[Any] = None, temperature: float = 0.4, top_k: int = 50, max_chars: int = 256, skip_normalize: bool = False, skip_phonemize: bool = False, show_progress: bool = True, apply_watermark: bool = True, math_mode: bool = False, **kwargs) -> np.ndarray:
+        if math_mode:
+            text = prepare_math_text(text)
         if skip_phonemize:
             # text đã là chuỗi phoneme — chỉ chia chunk ở tầng phoneme.
             chunks = split_into_chunks_v2(text, max_chunk_size=max_chars)
@@ -223,7 +226,9 @@ class TurboGPUVieNeuTTS(BaseTurboVieNeuTTS):
             final_wav = self._apply_watermark(final_wav)
         return final_wav
 
-    def infer_batch(self, texts: List[str], voice: Optional[Any] = None, ref_codes: Optional[Any] = None, temperature: float = 0.4, top_k: int = 50, max_batch_size: int = 4, apply_watermark: bool = True, **kwargs) -> List[np.ndarray]:
+    def infer_batch(self, texts: List[str], voice: Optional[Any] = None, ref_codes: Optional[Any] = None, temperature: float = 0.4, top_k: int = 50, max_batch_size: int = 4, apply_watermark: bool = True, math_mode: bool = False, **kwargs) -> List[np.ndarray]:
+        if math_mode:
+            texts = [prepare_math_text(t) for t in texts]
         if voice is None:
             voice = ref_codes if ref_codes is not None else self.get_preset_voice()
         voice_embedding = self._get_voice_params(voice)
@@ -245,8 +250,10 @@ class TurboGPUVieNeuTTS(BaseTurboVieNeuTTS):
             all_wavs.extend(batch_wavs)
         return all_wavs
 
-    def infer_stream(self, text: str, voice: Optional[Any] = None, ref_codes: Optional[Any] = None, temperature: float = 0.4, top_k: int = 50, max_chars: int = 256, **kwargs) -> Generator[np.ndarray, None, None]:
+    def infer_stream(self, text: str, voice: Optional[Any] = None, ref_codes: Optional[Any] = None, temperature: float = 0.4, top_k: int = 50, max_chars: int = 256, math_mode: bool = False, **kwargs) -> Generator[np.ndarray, None, None]:
         # Normalize TRƯỚC -> phonemize -> chia chunk ở tầng phoneme (sau norm).
+        if math_mode:
+            text = prepare_math_text(text)
         chunks = phonemize_to_chunks(text, max_chars=max_chars)
 
         if voice is None:
@@ -325,8 +332,10 @@ class TurboVieNeuTTS(BaseTurboVieNeuTTS):
         skip_phonemize: bool = False,
         show_progress: bool = True,
         apply_watermark: bool = True,
-        **kwargs,
+        math_mode: bool = False, **kwargs,
     ) -> np.ndarray:
+        if math_mode:
+            text = prepare_math_text(text)
         if skip_phonemize:
             chunks = split_into_chunks_v2(text, max_chunk_size=max_chars)
         else:
@@ -369,8 +378,10 @@ class TurboVieNeuTTS(BaseTurboVieNeuTTS):
         max_chars: int = 256,
         skip_normalize: bool = False,
         skip_phonemize: bool = False,
-        **kwargs,
+        math_mode: bool = False, **kwargs,
     ) -> Generator[np.ndarray, None, None]:
+        if math_mode:
+            text = prepare_math_text(text)
         if skip_phonemize:
             chunks = split_into_chunks_v2(text, max_chunk_size=max_chars)
         else:
@@ -395,7 +406,9 @@ class TurboVieNeuTTS(BaseTurboVieNeuTTS):
                 if silence_dur > 0:
                     yield np.zeros(int(self.sample_rate * silence_dur), dtype=np.float32)
 
-    def infer_batch(self, texts: List[str], voice: Optional[Any] = None, ref_codes: Optional[Any] = None, temperature: float = 0.4, top_k: int = 50, max_batch_size: int = 4, apply_watermark: bool = True, **kwargs) -> List[np.ndarray]:
+    def infer_batch(self, texts: List[str], voice: Optional[Any] = None, ref_codes: Optional[Any] = None, temperature: float = 0.4, top_k: int = 50, max_batch_size: int = 4, apply_watermark: bool = True, math_mode: bool = False, **kwargs) -> List[np.ndarray]:
+        if math_mode:
+            texts = [prepare_math_text(t) for t in texts]
         if voice is None:
             voice = ref_codes if ref_codes is not None else self.get_preset_voice()
         voice_embedding = self._get_voice_params(voice)

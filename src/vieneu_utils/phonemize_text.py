@@ -14,6 +14,20 @@ from sea_g2p import SEAPipeline, G2P, Normalizer, punc_norm
 
 logger = logging.getLogger("Vieneu.Phonemizer")
 
+
+def prepare_math_text(text: str) -> str:
+    """Delegate explicit formula reading to sea-g2p, before chunking."""
+    try:
+        from sea_g2p import normalize_math_text
+    except ImportError as exc:
+        raise ImportError(
+            "math_mode=True requires sea-g2p>=0.13.0. "
+            "Run `pip install -U sea-g2p` to upgrade."
+        ) from exc
+
+    return normalize_math_text(text)
+
+
 # Tách đoạn theo newline — dùng để normalize theo từng đoạn (ranh giới tự nhiên)
 # trước khi chia chunk, giữ input cho regex backtracking ở mức an toàn.
 RE_NEWLINE_SPLIT = re.compile(r"[\r\n]+")

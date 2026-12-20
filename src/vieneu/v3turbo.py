@@ -22,6 +22,7 @@ import numpy as np
 from .base import BaseVieneuTTS
 from ._v3_turbo_engine.rep_history import DEFAULT_REP_WINDOW
 from vieneu_utils.phonemize_text import (
+    prepare_math_text,
     phonemize_text_with_emotions,
     normalize_to_chunks_v3_with_gaps,
 )
@@ -632,6 +633,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         phoneme_dict: Optional[dict] = None,
         text_overrides: Optional[Dict[str, str]] = None,
         content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
+        math_mode: bool = False,
         **kwargs: Any,
     ) -> np.ndarray:
         """Synthesize ``text`` into one 48 kHz waveform.
@@ -652,6 +654,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         ``content_guard(audio, sample_rate, normalized_text)`` returns the audio
         to use for each completed chunk before joining and watermarking.
         """
+        if math_mode:
+            text = prepare_math_text(text)
         speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
 
         chunks, gaps = normalize_to_chunks_v3_with_gaps(
@@ -700,6 +704,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         phoneme_dict: Optional[dict] = None,
         text_overrides: Optional[Dict[str, str]] = None,
         content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
+        math_mode: bool = False,
         **kwargs: Any,
     ) -> Generator[np.ndarray, None, None]:
         """Synthesize ``text`` and yield 48 kHz float32 audio as it is generated.
@@ -716,6 +721,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         """
         if content_guard is not None:
             raise ValueError("content_guard requires infer() or infer_batch(); streaming audio is already emitted")
+        if math_mode:
+            text = prepare_math_text(text)
         speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
         chunks, gaps = normalize_to_chunks_v3_with_gaps(
             text, max_chars=max_chars, text_overrides=text_overrides
@@ -834,6 +841,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         phoneme_dict: Optional[dict] = None,
         text_overrides: Optional[Dict[str, str]] = None,
         content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
+        math_mode: bool = False,
         **kwargs: Any,
     ) -> List[np.ndarray]:
         """Synthesize many texts, returning one waveform each (same order as ``texts``).
@@ -847,6 +855,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         ``content_guard`` checks each completed chunk before regrouping and
         watermarking, just as in :meth:`infer`.
         """
+        if math_mode:
+            texts = [prepare_math_text(t) for t in texts]
         if not texts:
             return []
 

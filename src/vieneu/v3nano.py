@@ -36,6 +36,7 @@ import numpy as np
 
 from .base import BaseVieneuTTS
 from vieneu_utils.phonemize_text import (
+    prepare_math_text,
     phonemize_text_with_emotions,
     normalize_to_chunks_v3_with_gaps,
 )
@@ -444,6 +445,7 @@ class V3NanoVieNeuTTS(BaseVieneuTTS):
         max_chars: int = 140,       # Nano was trained on <= 15 s clips: keep chunks short
         apply_watermark: bool = True,
         text_overrides: Optional[Dict[str, str]] = None,
+        math_mode: bool = False,
         **kwargs: Any,
     ) -> np.ndarray:
         """Synthesize ``text`` into one 24 kHz waveform with a preset ``voice``.
@@ -452,6 +454,8 @@ class V3NanoVieNeuTTS(BaseVieneuTTS):
         ``{"BTC": "bitcoin", "đ/c": "đồng chí"}`` (sea-g2p ``overrides``: case-sensitive,
         whole tokens only), the same as on v3 Turbo.
         """
+        if math_mode:
+            text = prepare_math_text(text)
         spk, st = self._resolve_voice(voice, ref_audio, denoise)
         chunks, gaps = normalize_to_chunks_v3_with_gaps(
             text, max_chars=max_chars, text_overrides=text_overrides
@@ -477,10 +481,13 @@ class V3NanoVieNeuTTS(BaseVieneuTTS):
         max_chars: int = 140,
         apply_watermark: bool = True,
         text_overrides: Optional[Dict[str, str]] = None,
+        math_mode: bool = False,
         **kwargs: Any,
     ) -> Generator[np.ndarray, None, None]:
         """Chunk-level streaming: yields each finished chunk (no frame-level streaming —
         the flow model generates a whole chunk at once). ``text_overrides``: see :meth:`infer`."""
+        if math_mode:
+            text = prepare_math_text(text)
         spk, st = self._resolve_voice(voice, ref_audio, denoise)
         chunks, gaps = normalize_to_chunks_v3_with_gaps(
             text, max_chars=max_chars, text_overrides=text_overrides
@@ -507,10 +514,13 @@ class V3NanoVieNeuTTS(BaseVieneuTTS):
         ref_audio: Optional[Union[str, Path]] = None,
         voice: Optional[Union[str, dict]] = None,
         apply_watermark: bool = True,
+        math_mode: bool = False,
         **kwargs: Any,
     ) -> List[np.ndarray]:
         """Sequential on CPU (one waveform per text, same order). A ``ref_audio`` is
         enrolled once and reused for every text."""
+        if math_mode:
+            texts = [prepare_math_text(t) for t in texts]
         if ref_audio is not None:
             spk, st = self.encode_reference(ref_audio, denoise=kwargs.pop("denoise", True))
             voice, ref_audio = {"speaker_emb": spk, "style": st}, None
