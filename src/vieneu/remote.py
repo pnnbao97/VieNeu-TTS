@@ -1,3 +1,4 @@
+from vieneu_utils.phonemize_text import prepare_math_text
 from pathlib import Path
 from typing import Optional, Union, List, Generator, Any, Dict
 import numpy as np
@@ -49,8 +50,10 @@ class RemoteVieNeuTTS(BaseVieneuTTS):
         pass
 
 
-    def infer(self, text: str, ref_audio: Optional[Union[str, Path]] = None, ref_codes: Optional[Union[np.ndarray, 'torch.Tensor']] = None, ref_text: Optional[str] = None, max_chars: int = 256, silence_p: float = 0.15, crossfade_p: float = 0.0, voice: Optional[Dict[str, Any]] = None, temperature: float = 1.0, top_k: int = 50, repetition_penalty: float = 1.2, skip_normalize: bool = False, apply_watermark: bool = True, **kwargs) -> np.ndarray:
+    def infer(self, text: str, ref_audio: Optional[Union[str, Path]] = None, ref_codes: Optional[Union[np.ndarray, 'torch.Tensor']] = None, ref_text: Optional[str] = None, max_chars: int = 256, silence_p: float = 0.15, crossfade_p: float = 0.0, voice: Optional[Dict[str, Any]] = None, temperature: float = 1.0, top_k: int = 50, repetition_penalty: float = 1.2, skip_normalize: bool = False, apply_watermark: bool = True, math_mode: bool = False, **kwargs) -> np.ndarray:
 
+        if math_mode:
+            text = prepare_math_text(text)
         ref_codes, ref_text = self._resolve_ref_voice(voice, ref_audio, ref_codes, ref_text)
 
         # Split TRƯỚC rồi normalize (punc_norm=True) từng chunk độc lập.
@@ -97,8 +100,10 @@ class RemoteVieNeuTTS(BaseVieneuTTS):
             **kwargs
         ))
 
-    def infer_stream(self, text: str, ref_audio: Optional[Union[str, Path]] = None, ref_codes: Optional[Union[np.ndarray, 'torch.Tensor']] = None, ref_text: Optional[str] = None, max_chars: int = 256, voice: Optional[Dict[str, Any]] = None, temperature: float = 1.0, top_k: int = 50, repetition_penalty: float = 1.2, skip_normalize: bool = False, **kwargs) -> Generator[np.ndarray, None, None]:
+    def infer_stream(self, text: str, ref_audio: Optional[Union[str, Path]] = None, ref_codes: Optional[Union[np.ndarray, 'torch.Tensor']] = None, ref_text: Optional[str] = None, max_chars: int = 256, voice: Optional[Dict[str, Any]] = None, temperature: float = 1.0, top_k: int = 50, repetition_penalty: float = 1.2, skip_normalize: bool = False, math_mode: bool = False, **kwargs) -> Generator[np.ndarray, None, None]:
 
+        if math_mode:
+            text = prepare_math_text(text)
         ref_codes, ref_text = self._resolve_ref_voice(voice, ref_audio, ref_codes, ref_text)
 
         # Split TRƯỚC rồi normalize (punc_norm=True) từng chunk độc lập.
@@ -177,7 +182,9 @@ class RemoteVieNeuTTS(BaseVieneuTTS):
             processed_recon = processed_recon[n_decoded_samples:]
             yield processed_recon
 
-    async def infer_async(self, text: str, ref_audio: Optional[Union[str, Path]] = None, ref_codes: Optional[Union[np.ndarray, 'torch.Tensor']] = None, ref_text: Optional[str] = None, max_chars: int = 256, silence_p: float = 0.15, crossfade_p: float = 0.0, voice: Optional[Dict[str, Any]] = None, temperature: float = 1.0, top_k: int = 50, repetition_penalty: float = 1.2, session=None, skip_normalize: bool = False, apply_watermark: bool = True, **kwargs) -> np.ndarray:
+    async def infer_async(self, text: str, ref_audio: Optional[Union[str, Path]] = None, ref_codes: Optional[Union[np.ndarray, 'torch.Tensor']] = None, ref_text: Optional[str] = None, max_chars: int = 256, silence_p: float = 0.15, crossfade_p: float = 0.0, voice: Optional[Dict[str, Any]] = None, temperature: float = 1.0, top_k: int = 50, repetition_penalty: float = 1.2, session=None, skip_normalize: bool = False, apply_watermark: bool = True, math_mode: bool = False, **kwargs) -> np.ndarray:
+        if math_mode:
+            text = prepare_math_text(text)
         try:
             import aiohttp
         except ImportError:
@@ -206,8 +213,10 @@ class RemoteVieNeuTTS(BaseVieneuTTS):
             if should_close_session:
                 await session.close()
 
-    def infer_batch(self, texts: List[str], ref_audio: Optional[Union[str, Path]] = None, ref_codes: Optional[Union[np.ndarray, 'torch.Tensor']] = None, ref_text: Optional[str] = None, voice: Optional[Dict[str, Any]] = None, temperature: float = 1.0, top_k: int = 50, repetition_penalty: float = 1.2, skip_normalize: bool = False, apply_watermark: bool = True, **kwargs) -> List[np.ndarray]:
+    def infer_batch(self, texts: List[str], ref_audio: Optional[Union[str, Path]] = None, ref_codes: Optional[Union[np.ndarray, 'torch.Tensor']] = None, ref_text: Optional[str] = None, voice: Optional[Dict[str, Any]] = None, temperature: float = 1.0, top_k: int = 50, repetition_penalty: float = 1.2, skip_normalize: bool = False, apply_watermark: bool = True, math_mode: bool = False, **kwargs) -> List[np.ndarray]:
         """Synchronous wrapper for async batch inference."""
+        if math_mode:
+            texts = [prepare_math_text(t) for t in texts]
         return asyncio.run(self.infer_batch_async(
             texts, ref_audio=ref_audio, ref_codes=ref_codes, ref_text=ref_text,
             voice=voice, temperature=temperature, top_k=top_k, repetition_penalty=repetition_penalty,
@@ -255,7 +264,9 @@ class RemoteVieNeuTTS(BaseVieneuTTS):
             logger.error(f"Error in async chunk: {e}")
             return np.array([], dtype=np.float32)
 
-    async def infer_batch_async(self, texts: List[str], ref_audio: Optional[Union[str, Path]] = None, ref_codes: Optional[Union[np.ndarray, 'torch.Tensor']] = None, ref_text: Optional[str] = None, max_chars: int = 256, silence_p: float = 0.15, crossfade_p: float = 0.0, voice: Optional[Dict[str, Any]] = None, temperature: float = 1.0, top_k: int = 50, repetition_penalty: float = 1.2, concurrency_limit: int = 50, skip_normalize: bool = False, apply_watermark: bool = True, **kwargs) -> List[np.ndarray]:
+    async def infer_batch_async(self, texts: List[str], ref_audio: Optional[Union[str, Path]] = None, ref_codes: Optional[Union[np.ndarray, 'torch.Tensor']] = None, ref_text: Optional[str] = None, max_chars: int = 256, silence_p: float = 0.15, crossfade_p: float = 0.0, voice: Optional[Dict[str, Any]] = None, temperature: float = 1.0, top_k: int = 50, repetition_penalty: float = 1.2, concurrency_limit: int = 50, skip_normalize: bool = False, apply_watermark: bool = True, math_mode: bool = False, **kwargs) -> List[np.ndarray]:
+        if math_mode:
+            texts = [prepare_math_text(t) for t in texts]
         try:
             import aiohttp
         except ImportError:

@@ -1,3 +1,4 @@
+from vieneu_utils.phonemize_text import prepare_math_text
 import torch
 import gc
 import librosa
@@ -147,11 +148,14 @@ class XPUVieNeuTTS(VieNeuTTS):
             temperature: float = 1.0, 
             top_k: int = 50,
             skip_normalize: bool = False,
-            apply_watermark: bool = True
+            apply_watermark: bool = True,
+            math_mode: bool = False,
             ) -> list[np.ndarray]:
         """
         Thực hiện inference theo batch trên XPU sử dụng thuần PyTorch.
         """
+        if math_mode:
+            texts = [prepare_math_text(t) for t in texts]
         ref_codes, ref_text = self._resolve_ref_voice(voice, ref_audio, ref_codes, ref_text)
 
         if not skip_normalize:
