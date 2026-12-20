@@ -137,6 +137,8 @@ class V3TurboBatchEngine:
 
         Experimental ``recover_late_eos`` inspects per-row stop logits before
         waveform decoding. It uses the native path and can shorten speech.
+        Requests with five or fewer whitespace-separated words are exempt.
+        Phoneme-only requests use whitespace-separated phoneme groups.
 
         Rows that come back suspiciously short (fewer than ``MIN_FRAMES_PER_PHONE``
         frames per phoneme char — an early-EOS "silent chunk") are regenerated as a
@@ -337,7 +339,11 @@ class V3TurboBatchEngine:
                 for b, (req, row, scores) in enumerate(zip(requests, codes_per_req, rows)):
                     if not natural_stop[b]:
                         continue
-                    floor = _min_expected_frames(req.get("phonemes") or "")
+                    phonemes = req.get("phonemes") or ""
+                    prompt = _MARKUP_RE.sub("", req.get("text") or phonemes)
+                    if len(prompt.split()) <= 5:
+                        continue
+                    floor = _min_expected_frames(phonemes)
                     keep = stop_length(scores[:len(row)], floor)
                     del row[keep:]
             return [

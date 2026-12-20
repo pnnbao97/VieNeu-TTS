@@ -656,8 +656,13 @@ def test_single_path_stream_refuses_a_held_lock():
     assert CAPTURE_LOCK.held() is None
 
 
-@pytest.mark.parametrize("enabled, expected", [(False, [13, 5, 13]), (True, [4, 5, 13])])
-def test_late_eos_is_opt_in_and_respects_per_row_stops(monkeypatch, enabled, expected):
+@pytest.mark.parametrize("enabled, request_data, expected", [
+    (False, {"phonemes": "a b c d e f"}, [13, 5, 13]),
+    (True, {"phonemes": "a b c d e f"}, [4, 5, 13]),
+    (True, {"phonemes": "a b c d e f", "text": "Please wait."}, [13, 5, 13]),
+    (True, {"phonemes": "<|emotion_1|> a b c d e"}, [13, 5, 13]),
+])
+def test_late_eos_is_opt_in_and_respects_per_row_stops(monkeypatch, enabled, request_data, expected):
     eng = _engine(monkeypatch)
     eng.config = SimpleNamespace(n_vq=1, audio_pad_token_id=0,
                                  speech_generation_end_token_id=1,
@@ -671,7 +676,7 @@ def test_late_eos_is_opt_in_and_respects_per_row_stops(monkeypatch, enabled, exp
     )
     # The first row stops late, the second finishes normally, and the
     # third hits its cap with a different token winning over EOS.
-    scores = iter([-8., -8., -7., -1., -2., -2., -1., -1., -1., -1., -1., -1., 0.3])
+    scores = iter([-8., -8., -7., -1., -2., -2., -0.35, -0.2, -1., -1., -1., -1., 0.3])
     frames = iter(range(1, 14))
 
     def frame(model, h, **kwargs):
@@ -686,7 +691,7 @@ def test_late_eos_is_opt_in_and_respects_per_row_stops(monkeypatch, enabled, exp
         text_lm_head=lambda x: x,
         _build_inputs_embeds=lambda slot, speaker_emb=None: torch.zeros(3, 1, 8))
     kwargs = {"recover_late_eos": True} if enabled else {}
-    codes = eng._generate_codes_batch([{"phonemes": "abc"}] * 3, max_new_frames=14,
+    codes = eng._generate_codes_batch([request_data] * 3, max_new_frames=14,
                                       frame_caps=[14, 14, 13], **kwargs)
     for row, length in zip(codes, expected, strict=True):
         assert row[:, 0].tolist() == list(range(1, length + 1))
