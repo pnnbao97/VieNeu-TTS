@@ -1,39 +1,27 @@
 """Math must be verbalized before normalization, chunking and any synthesis."""
-from unittest.mock import Mock
 
 import numpy as np
 import pytest
 import sea_g2p
 
 from vieneu import v3turbo
-from vieneu_utils.phonemize_text import prepare_math_text
+from vieneu_utils.phonemize_text import normalize_to_chunks_v3_with_gaps, prepare_math_text
 
 
-class ReaderError(ValueError):
-    """Error raised by the test double for older sea-g2p releases."""
-
-
-MathTextError = getattr(sea_g2p, "MathTextError", ReaderError)
-
-
-@pytest.fixture
-def reader(monkeypatch):
-    """Use the Rust reader when available, otherwise test the SDK boundary."""
-    normalize = getattr(sea_g2p, "normalize_math_text", None)
-    call = Mock(wraps=normalize)
-    monkeypatch.setattr(sea_g2p, "normalize_math_text", call, raising=False)
-
-    def expect(*responses):
-        if normalize is None:
-            call.side_effect = responses
-        return call
-
-    return expect
+@pytest.mark.parametrize("text, expected", [
+    (r"$\frac{1}{2}$", "phân số, tử là một, mẫu là hai, hết phân số."),
+    ("[cười] Ta có $12x$ hôm nay.", "<|emotion_1|> ta có mười hai ích hôm nay."),
+    (r"Ta có $x \in (0,1) \cup (2,3)$.", "ta có ích thuộc khoảng từ không đến một hợp khoảng từ hai đến ba."),
+])
+def test_math_readings_survive_chunk_normalization(text, expected):
+    chunks, gaps = normalize_to_chunks_v3_with_gaps(prepare_math_text(text))
+    assert chunks == [expected]
+    assert gaps == []
 
 
 def test_math_mode_requires_a_compatible_reader(monkeypatch):
     monkeypatch.delattr(sea_g2p, "normalize_math_text", raising=False)
-    with pytest.raises(ImportError, match="normalize_math_text"):
+    with pytest.raises(ImportError, match="pip install -U sea-g2p"):
         prepare_math_text("$12x$")
 
 
@@ -60,20 +48,17 @@ def _call(sdk, method, text, **kwargs):
 
 
 @pytest.mark.parametrize("method", ["infer", "infer_stream", "infer_batch"])
-def test_all_entry_points_match_the_intended_spoken_text(monkeypatch, method, reader):
-    normalize = reader("Trong bài này, ta có ích bình phương.")
+def test_all_entry_points_match_the_intended_spoken_text(monkeypatch, method):
     seen = []
     sdk = _sdk(monkeypatch, seen)
     _call(sdk, method, "Trong bài này, ta có $x^2$.", math_mode=True)
-    normalize.assert_called_once_with("Trong bài này, ta có $x^2$.")
     formula_phones = seen.copy()
     seen.clear()
     _call(sdk, method, "Trong bài này, ta có ích bình phương.")
     assert formula_phones == seen
 
 
-def test_batch_keeps_order_and_empty_items(monkeypatch, reader):
-    reader("Ta có ích bình phương.", "", "Ta có a giao bê.")
+def test_batch_keeps_order_and_empty_items(monkeypatch):
     seen = []
     sdk = _sdk(monkeypatch, seen)
     result = sdk.infer_batch(["Ta có $x^2$.", "", "Ta có $A∩B$."],
@@ -100,27 +85,24 @@ def test_default_path_does_not_invoke_math_processing(monkeypatch, method):
 
 
 @pytest.mark.parametrize("method", ["infer", "infer_stream", "infer_batch"])
-def test_invalid_math_fails_before_voice_resolution_or_generation(monkeypatch, method, reader):
-    reader(ReaderError("invalid formula"))
+def test_invalid_math_fails_before_voice_resolution_or_generation(monkeypatch, method):
     seen = []
     sdk = _sdk(monkeypatch, seen)
     monkeypatch.setattr(sdk, "_resolve_ref", lambda *args: seen.append("voice resolution"))
-    with pytest.raises(MathTextError):
+    with pytest.raises(sea_g2p.MathTextError):
         _call(sdk, method, r"Ta có $\unsupported{x}$.", math_mode=True)
     assert seen == []
 
 
-def test_later_batch_error_prevents_all_synthesis(monkeypatch, reader):
-    reader("ích", ReaderError("invalid formula"))
+def test_later_batch_error_prevents_all_synthesis(monkeypatch):
     seen = []
     sdk = _sdk(monkeypatch, seen)
-    with pytest.raises(MathTextError):
+    with pytest.raises(sea_g2p.MathTextError):
         sdk.infer_batch(["Ta có $x^2$.", "Ta có $x+$."], math_mode=True)
     assert seen == []
 
 
-def test_math_expansion_and_emotion_cues_match_manual_text_when_chunked(monkeypatch, reader):
-    reader("[cười] Trong bài này ta có ích bình phương. " * 8)
+def test_math_expansion_and_emotion_cues_match_manual_text_when_chunked(monkeypatch):
     seen = []
     sdk = _sdk(monkeypatch, seen)
     formula = "[cười] Trong bài này ta có $x^2$. " * 8
@@ -135,8 +117,7 @@ def test_math_expansion_and_emotion_cues_match_manual_text_when_chunked(monkeypa
 
 
 @pytest.mark.parametrize("method", ["infer", "infer_stream", "infer_batch"])
-def test_nano_matches_manual_text_and_preserves_emotions(monkeypatch, method, reader):
-    normalize = reader("[cười] Trong bài này ta có mười hai ích và a bê.")
+def test_nano_matches_manual_text_and_preserves_emotions(monkeypatch, method):
     from vieneu import v3nano
 
     seen = []
@@ -151,7 +132,6 @@ def test_nano_matches_manual_text_and_preserves_emotions(monkeypatch, method, re
     sdk.default_steps, sdk.default_cfg = 1, 0.0
     monkeypatch.setattr(sdk, "_resolve_voice", lambda *args: (None, None))
     _call(sdk, method, "[cười] Trong bài này ta có $12x$ và $ab$.", math_mode=True)
-    normalize.assert_called_once_with("[cười] Trong bài này ta có $12x$ và $ab$.")
     phones = seen.copy()
     seen.clear()
     _call(sdk, method, "[cười] Trong bài này ta có mười hai ích và a bê.")
@@ -160,28 +140,26 @@ def test_nano_matches_manual_text_and_preserves_emotions(monkeypatch, method, re
 
 
 @pytest.mark.parametrize("method", ["infer", "infer_stream", "infer_batch"])
-def test_nano_rejects_invalid_math_before_voice_or_audio(monkeypatch, method, reader):
-    reader(ReaderError("invalid formula"))
+def test_nano_rejects_invalid_math_before_voice_or_audio(monkeypatch, method):
     from vieneu import v3nano
 
     seen = []
     sdk = object.__new__(v3nano.V3NanoVieNeuTTS)
     monkeypatch.setattr(sdk, "_resolve_voice", lambda *a: seen.append("voice"))
     monkeypatch.setattr(sdk, "encode_reference", lambda *a, **k: seen.append("reference"))
-    with pytest.raises(MathTextError):
+    with pytest.raises(sea_g2p.MathTextError):
         _call(sdk, method, "$x+$", math_mode=True)
     assert seen == []
 
 
-def test_nano_later_batch_error_prevents_reference_encoding(monkeypatch, reader):
-    reader("ích", ReaderError("invalid formula"))
+def test_nano_later_batch_error_prevents_reference_encoding(monkeypatch):
     from vieneu import v3nano
 
     sdk = object.__new__(v3nano.V3NanoVieNeuTTS)
     def unexpected(*args, **kwargs):
         raise AssertionError("Reference encoding ran before batch validation")
     monkeypatch.setattr(sdk, "encode_reference", unexpected)
-    with pytest.raises(MathTextError):
+    with pytest.raises(sea_g2p.MathTextError):
         sdk.infer_batch(["$x$", "$x+$"], ref_audio="unused.wav", math_mode=True)
 
 
@@ -191,8 +169,7 @@ def test_nano_later_batch_error_prevents_reference_encoding(monkeypatch, reader)
     ("remote", "RemoteVieNeuTTS"), ("core_xpu", "XPUVieNeuTTS"),
 ])
 @pytest.mark.parametrize("method", ["infer", "infer_stream", "infer_batch"])
-def test_other_backends_validate_before_loading_or_generation(module_name, class_name, method, reader):
-    reader(ReaderError("invalid formula"))
+def test_other_backends_validate_before_loading_or_generation(module_name, class_name, method):
     import importlib
 
     cls = getattr(importlib.import_module(f"vieneu.{module_name}"), class_name)
@@ -201,27 +178,22 @@ def test_other_backends_validate_before_loading_or_generation(module_name, class
         sdk.backbone = sdk.codec = None
     # No engine, voice, network client or tokenizer exists on this instance.
     # Reaching one would fail instead of returning the expected reader error.
-    with pytest.raises(MathTextError):
+    with pytest.raises(sea_g2p.MathTextError):
         _call(sdk, method, "$x+$", math_mode=True)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("method", ["infer_async", "infer_batch_async"])
-async def test_remote_async_validates_before_network_request(method, reader):
-    if method == "infer_batch_async":
-        reader("ích", ReaderError("invalid formula"))
-    else:
-        reader(ReaderError("invalid formula"))
+async def test_remote_async_validates_before_network_request(method):
     from vieneu.remote import RemoteVieNeuTTS
 
     sdk = object.__new__(RemoteVieNeuTTS)
-    with pytest.raises(MathTextError):
+    with pytest.raises(sea_g2p.MathTextError):
         await getattr(sdk, method)(["$x$", "$x+$"] if "batch" in method else "$x+$", math_mode=True)
 
 
 @pytest.mark.parametrize("method", ["infer", "infer_batch"])
-def test_guard_receives_spoken_math_and_text_overrides(monkeypatch, method, reader):
-    reader("BTC bằng hai ích.")
+def test_guard_receives_spoken_math_and_text_overrides(monkeypatch, method):
     sdk = _sdk(monkeypatch, [])
     chunks = []
 

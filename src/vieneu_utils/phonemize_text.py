@@ -21,8 +21,8 @@ def prepare_math_text(text: str) -> str:
         from sea_g2p import normalize_math_text
     except ImportError as exc:
         raise ImportError(
-            "math_mode=True requires a sea-g2p build with normalize_math_text. "
-            "See docs/math.md for installation instructions."
+            "math_mode=True requires sea-g2p>=0.13.0. "
+            "Run `pip install -U sea-g2p` to upgrade."
         ) from exc
 
     return normalize_math_text(text)

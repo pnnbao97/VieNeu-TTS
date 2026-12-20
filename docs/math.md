@@ -1,10 +1,9 @@
 # Vietnamese math reading
 
-Math reading is implemented in Rust in [sea-g2p](https://github.com/pnnbao97/sea-g2p), under `src/lang/vi/math.rs`. VieNeu only forwards the option before chunking, voice resolution, or generation. Math mode requires a build with `normalize_math_text`. To test the [merged reader](https://github.com/pnnbao97/sea-g2p/pull/32) from source, install it in your VieNeu environment with Rust available.
+VieNeu uses [sea-g2p](https://github.com/pnnbao97/sea-g2p) 0.13.0 or later to read marked formulas before splitting the text into chunks. Upgrade VieNeu to install the reader automatically.
 
 ```sh
-python -m pip install "sea-g2p @ git+https://github.com/pnnbao97/sea-g2p.git@91906459c071c450c6d0c788867a93f467cc6476"
-python -c "from sea_g2p import normalize_math_text"
+pip install -U vieneu
 ```
 
 ```python
