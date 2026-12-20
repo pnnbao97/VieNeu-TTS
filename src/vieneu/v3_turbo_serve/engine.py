@@ -26,6 +26,7 @@ import torch
 from .batched_acoustic import generate_frame_batched
 from .batched_backbone import BatchedBackbone
 from .._v3_turbo_engine.capture_lock import CAPTURE_LOCK
+from .._v3_turbo_engine.late_eos import stop_length
 from .._v3_turbo_engine.rep_history import DEFAULT_REP_WINDOW, RepetitionHistory
 
 logger = logging.getLogger("Vieneu.V3TurboServe")
@@ -126,12 +127,16 @@ class V3TurboBatchEngine:
         use_cudagraph: bool = False,
         max_retries: int = 2,
         frame_cap: bool = True,
+        recover_late_eos: bool = False,
     ) -> List[np.ndarray]:
         """Generate a waveform for each request in one batched run.
 
         ``temperature`` is a scalar applied to every codebook. ``repetition_penalty``
         (default 1.2, matching the single-path engine) down-weights codes already
         produced per row/codebook to avoid repetition artifacts.
+
+        Experimental ``recover_late_eos`` inspects per-row stop logits before
+        waveform decoding. It uses the native path and can shorten speech.
 
         Rows that come back suspiciously short (fewer than ``MIN_FRAMES_PER_PHONE``
         frames per phoneme char — an early-EOS "silent chunk") are regenerated as a
@@ -168,6 +173,8 @@ class V3TurboBatchEngine:
         # Trần frame RIÊNG từng row (luôn > floor chặn-dưới nên không kích retry).
         caps = ([min(max_new_frames, max_expected_frames(r["phonemes"])) for r in reqs]
                 if frame_cap else None)
+        if recover_late_eos:
+            sampling["recover_late_eos"] = True
         codes = self._generate_codes_batch(reqs, frame_caps=caps, **sampling)
 
         # Guard: re-run rows whose output is too short for their text.
@@ -237,6 +244,7 @@ class V3TurboBatchEngine:
         max_new_frames: int = 300,
         use_cudagraph: bool = False,
         frame_caps: Optional[List[int]] = None,
+        recover_late_eos: bool = False,
     ) -> List[torch.Tensor]:
         """One batched generation pass; returns per-row codes ``(T, n_vq)`` (no decode).
 
@@ -262,7 +270,7 @@ class V3TurboBatchEngine:
             batch_spk = torch.cat(spk_list, dim=0) if (spk_list and spk_list[0] is not None) else None
         B = len(requests)
 
-        if self.use_fused and dev.type == "cuda":
+        if self.use_fused and dev.type == "cuda" and not recover_late_eos:
             return self._generate_codes_fused(
                 embeds_list, batch_spk, frame_caps,
                 temperature=temperature, top_k=top_k, top_p=top_p,
@@ -275,7 +283,7 @@ class V3TurboBatchEngine:
         history = ([RepetitionHistory(n_vq, repetition_window) for _ in range(B)]
                    if not math.isclose(repetition_penalty, 1.0) else None)
         # CUDA graph bakes in a static step → incompatible with dynamic rep-penalty.
-        use_graph = use_cudagraph and dev.type == "cuda" and math.isclose(repetition_penalty, 1.0)
+        use_graph = not recover_late_eos and use_cudagraph and dev.type == "cuda" and math.isclose(repetition_penalty, 1.0)
         graphed = self._get_graph(B, temperature, top_k, top_p) if use_graph else None
 
         # The per-op loop is GPU work, not a capture: it holds CAPTURE_LOCK shared
@@ -283,6 +291,8 @@ class V3TurboBatchEngine:
         # frame rather than the whole batch.
         with CAPTURE_LOCK.shared():
             h, cache, mask, pos = self.bb.prefill(embeds_list)   # h: (B, H)
+        margins = []
+        natural_stop = [False] * B if recover_late_eos else None
         finished = [False] * B
         codes_per_req: List[List[torch.Tensor]] = [[] for _ in range(B)]
 
@@ -297,11 +307,17 @@ class V3TurboBatchEngine:
                         self.model, h, temperature=temperature, top_k=top_k, top_p=top_p,
                         repetition_penalty=repetition_penalty, history=history,
                     )
-                    is_eos = (self.model.text_lm_head(prefill_out[:, 0]).float().argmax(-1) == eos_id)
+                    logits = self.model.text_lm_head(prefill_out[:, 0]).float()
+                    is_eos = logits.argmax(-1) == eos_id
+                    if recover_late_eos:
+                        margins.append(logits[:, eos_id] - logits[:, sgs])
                 for b in range(B):
                     if not finished[b]:
                         codes_per_req[b].append(codes[b])   # include the EOS frame (matches single path)
-                        if bool(is_eos[b]) or (
+                        stop = bool(is_eos[b])
+                        if natural_stop is not None:
+                            natural_stop[b] = stop
+                        if stop or (
                             frame_caps is not None and len(codes_per_req[b]) >= frame_caps[b]
                         ):
                             finished[b] = True
@@ -316,6 +332,14 @@ class V3TurboBatchEngine:
                 h, cache, mask, pos = self.bb.decode_step(se, cache, mask, pos)
 
         with CAPTURE_LOCK.shared():
+            if margins:
+                rows = torch.stack(margins, dim=1).cpu().tolist()
+                for b, (req, row, scores) in enumerate(zip(requests, codes_per_req, rows)):
+                    if not natural_stop[b]:
+                        continue
+                    floor = _min_expected_frames(req.get("phonemes") or "")
+                    keep = stop_length(scores[:len(row)], floor)
+                    del row[keep:]
             return [
                 torch.stack(codes_per_req[b]) if codes_per_req[b]
                 else torch.zeros(0, cfg.n_vq, dtype=torch.long)

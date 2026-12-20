@@ -654,3 +654,39 @@ def test_single_path_stream_refuses_a_held_lock():
             next(stream())
     assert len(list(stream())) == 2 and eng.model.frames == 3
     assert CAPTURE_LOCK.held() is None
+
+
+@pytest.mark.parametrize("enabled, expected", [(False, [13, 5, 13]), (True, [4, 5, 13])])
+def test_late_eos_is_opt_in_and_respects_per_row_stops(monkeypatch, enabled, expected):
+    eng = _engine(monkeypatch)
+    eng.config = SimpleNamespace(n_vq=1, audio_pad_token_id=0,
+                                 speech_generation_end_token_id=1,
+                                 speech_generation_start_token_id=2)
+    eng.tts.device = torch.device("cpu")
+    eng._prompt_embeds = lambda req: torch.zeros(1, 8)
+    eng.tts._resolve_speaker_emb = lambda spk: None
+    eng.bb = SimpleNamespace(
+        prefill=lambda embeds: (torch.zeros(3, 8), None, None, None),
+        decode_step=lambda x, *state: (x[:, 0], *state),
+    )
+    # The first row stops late, the second finishes normally, and the
+    # third hits its cap with a different token winning over EOS.
+    scores = iter([-8., -8., -7., -1., -2., -2., -1., -1., -1., -1., -1., -1., 0.3])
+    frames = iter(range(1, 14))
+
+    def frame(model, h, **kwargs):
+        i = next(frames)
+        score = next(scores)
+        logits = torch.tensor([[-9., score, 0.], [-9., 1. if i == 5 else -8., 0.],
+                               [1. if i == 13 else -9., score, 0.]])
+        return torch.full((3, 1), i), logits[:, None]
+
+    monkeypatch.setattr(engine_mod, "generate_frame_batched", frame)
+    eng.model = SimpleNamespace(
+        text_lm_head=lambda x: x,
+        _build_inputs_embeds=lambda slot, speaker_emb=None: torch.zeros(3, 1, 8))
+    kwargs = {"recover_late_eos": True} if enabled else {}
+    codes = eng._generate_codes_batch([{"phonemes": "abc"}] * 3, max_new_frames=14,
+                                      frame_caps=[14, 14, 13], **kwargs)
+    for row, length in zip(codes, expected, strict=True):
+        assert row[:, 0].tolist() == list(range(1, length + 1))
