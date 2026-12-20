@@ -15,7 +15,7 @@ but it is ignored.
 import logging
 import threading
 from pathlib import Path
-from typing import Any, Dict, Generator, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Generator, List, Optional, Tuple, Union
 
 import numpy as np
 
@@ -631,6 +631,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         *,
         phoneme_dict: Optional[dict] = None,
         text_overrides: Optional[Dict[str, str]] = None,
+        content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
         **kwargs: Any,
     ) -> np.ndarray:
         """Synthesize ``text`` into one 48 kHz waveform.
@@ -648,6 +649,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         sea-g2p's ``overrides``: keys are case-sensitive and match whole tokens only
         (``BTC`` does not touch ``TT-BTC``). Use it for abbreviations whose reading
         depends on the domain; use ``phoneme_dict`` to fix the pronunciation of a word.
+        ``content_guard(audio, sample_rate, normalized_text)`` returns the audio
+        to use for each completed chunk before joining and watermarking.
         """
         speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
 
@@ -667,6 +670,9 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         all_wavs = self._infer_chunks(
             chunks, speaker_emb, ref_codes, use_ref_codes, bs, sampling, phoneme_dict
         )
+        if content_guard is not None:
+            all_wavs = [content_guard(wav, self.sample_rate, chunk)
+                        for chunk, wav in zip(chunks, all_wavs)]
 
         # Im lặng theo loại ranh giới: ngắt đoạn > hết câu > ngắt trong câu.
         final_wav = join_audio_chunks(
@@ -693,6 +699,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         *,
         phoneme_dict: Optional[dict] = None,
         text_overrides: Optional[Dict[str, str]] = None,
+        content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
         **kwargs: Any,
     ) -> Generator[np.ndarray, None, None]:
         """Synthesize ``text`` and yield 48 kHz float32 audio as it is generated.
@@ -704,7 +711,11 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         streams on an RTX 3060. On CPU/ONNX the engine's own frame-level
         streaming runs, one call at a time. ``phoneme_dict`` and ``text_overrides``:
         see :meth:`infer`.
+        Content verification requires a completed chunk; use :meth:`infer` or
+        :meth:`infer_batch` when passing a ``content_guard``.
         """
+        if content_guard is not None:
+            raise ValueError("content_guard requires infer() or infer_batch(); streaming audio is already emitted")
         speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
         chunks, gaps = normalize_to_chunks_v3_with_gaps(
             text, max_chars=max_chars, text_overrides=text_overrides
@@ -822,6 +833,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         *,
         phoneme_dict: Optional[dict] = None,
         text_overrides: Optional[Dict[str, str]] = None,
+        content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
         **kwargs: Any,
     ) -> List[np.ndarray]:
         """Synthesize many texts, returning one waveform each (same order as ``texts``).
@@ -832,6 +844,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         On CPU (ONNX) this runs sequentially. Output equals per-text ``infer`` (equivalent,
         not bit-identical to the single path, since sampling runs batched).
         ``phoneme_dict`` and ``text_overrides``: see :meth:`infer`.
+        ``content_guard`` checks each completed chunk before regrouping and
+        watermarking, just as in :meth:`infer`.
         """
         if not texts:
             return []
@@ -864,6 +878,9 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         flat_wavs = self._infer_chunks(
             flat_chunks, speaker_emb, ref_codes, use_ref_codes, bs, sampling, phoneme_dict
         )
+        if content_guard is not None:
+            flat_wavs = [content_guard(wav, self.sample_rate, chunk)
+                         for chunk, wav in zip(flat_chunks, flat_wavs)]
 
         # Gom wav về đúng text (thứ tự flat_wavs khớp flat_chunks/owner), rồi join từng text.
         grouped: List[List[np.ndarray]] = [[] for _ in texts]

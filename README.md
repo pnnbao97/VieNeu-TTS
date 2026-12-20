@@ -306,6 +306,10 @@ audio = vieneu.infer(
 vieneu.save(audio, "cloned.wav")
 ```
 
+For v3 Turbo, pass a `content_guard` to `infer` or `infer_batch` to check each
+completed chunk before joining and watermarking. See the [Whisper recipe](docs/content_guard.md)
+for an example that trims extra speech after a quiet gap.
+
 ### Save & reuse a cloned voice
 
 Register a reference once with `add_voice`, then use it by name like a built-in voice.
