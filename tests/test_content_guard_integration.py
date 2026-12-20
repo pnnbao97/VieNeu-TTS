@@ -3,8 +3,6 @@ import numpy as np
 import pytest
 
 from vieneu import v3turbo
-from vieneu._v3_turbo_engine.capture_lock import CAPTURE_LOCK
-from vieneu_utils.content_guard import WhisperTailGuard
 
 
 def _sdk(monkeypatch):
@@ -58,28 +56,6 @@ def test_stream_rejects_guard_before_generating_any_audio():
     stream = sdk.infer_stream("hello", content_guard=lambda *args: None)
     with pytest.raises(ValueError, match="already emitted"):
         next(stream)
-
-
-def test_whisper_guard_coordinates_with_cuda_capture_lock():
-    audio = np.zeros(2000, np.float32)
-    audio[:900] = audio[1200:1800] = 0.4
-
-    def transcribe(wave, rate):
-        assert CAPTURE_LOCK.held() == "shared"
-        return {"chunks": [{"text": "Hello world", "timestamp": (0, 0.9)},
-                           {"text": "Sure", "timestamp": (1.2, 1.8)}]}
-
-    guard = WhisperTailGuard(transcribe)
-    assert len(guard(audio, 1000, "Hello world")) < len(audio)
-    with CAPTURE_LOCK.shared():
-        with pytest.raises(RuntimeError, match="WhisperTailGuard"):
-            guard(audio, 1000, "Hello world")
-
-
-def test_guard_ignores_markup_only_input_without_transcription():
-    guard = WhisperTailGuard(lambda *_: pytest.fail("unexpected transcription"))
-    audio = np.zeros(1000, np.float32)
-    assert guard(audio, 1000, "<|emotion_2|>") is audio
 
 
 @pytest.mark.parametrize("batch", [False, True])

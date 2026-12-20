@@ -649,8 +649,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         sea-g2p's ``overrides``: keys are case-sensitive and match whole tokens only
         (``BTC`` does not touch ``TT-BTC``). Use it for abbreviations whose reading
         depends on the domain; use ``phoneme_dict`` to fix the pronunciation of a word.
-        ``content_guard`` optionally checks each completed chunk before joining
-        and watermarking, e.g. :class:`vieneu_utils.content_guard.WhisperTailGuard`.
+        ``content_guard(audio, sample_rate, normalized_text)`` returns the audio
+        to use for each completed chunk before joining and watermarking.
         """
         speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
 

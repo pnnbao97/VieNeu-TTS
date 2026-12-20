@@ -306,10 +306,9 @@ audio = vieneu.infer(
 vieneu.save(audio, "cloned.wav")
 ```
 
-For completed v3 Turbo chunks that add words after the requested sentence, an
-optional [Whisper tail guard](docs/content_guard.md) can verify the text and trim
-an extra phrase at a confirmed quiet boundary. It loads an ASR model only when
-explicitly requested and adds transcription latency.
+For v3 Turbo, pass a `content_guard` to `infer` or `infer_batch` to check each
+completed chunk before joining and watermarking. See the [Whisper recipe](docs/content_guard.md)
+for an example that trims extra speech after a quiet gap.
 
 ### Save & reuse a cloned voice
 

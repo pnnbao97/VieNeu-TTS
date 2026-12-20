@@ -1,9 +1,14 @@
 """Replay CLI paths stay inside the selected working directory."""
 import argparse
+from pathlib import Path
+import runpy
 
 import pytest
 
-from examples.replay_v3turbo_batch import _workspace_path, main
+# The replay is a source-checkout tool, outside the installed package.
+replay = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts" / "replay_v3turbo_batch.py"))
+_workspace_path = replay["_workspace_path"]
+main = replay["main"]
 
 
 def test_workspace_paths_accept_inputs_and_new_output(tmp_path, monkeypatch):
