@@ -297,6 +297,21 @@ audio = vieneu.infer(
 
 Khoá phân biệt hoa thường và chỉ khớp nguyên token, nên `BTC` không ảnh hưởng `btc` hay `TT-BTC`. Dùng được với `infer`, `infer_stream` và `infer_batch` trên v3 Turbo và v3 Nano, và được chuyển cho `overrides` của [sea-g2p](https://github.com/pnnbao97/sea-g2p). Muốn sửa cách *phát âm* một từ thì dùng `phoneme_dict` (IPA).
 
+### Đọc công thức toán (`math_mode`)
+
+Truyền `math_mode=True` để đọc công thức bằng tiếng Việt. Chỉ phần được đánh dấu bằng `$…$`, `$$…$$`, `\(…\)`, `\[…\]` hoặc `<math>…</math>` mới được đọc như toán; phần còn lại vẫn chuẩn hoá như bình thường.
+
+```python
+audio = vieneu.infer(
+    r"Nghiệm của phương trình là $x = \frac{-b}{2a}$.",
+    voice="Hải Đăng",
+    math_mode=True,
+)
+# → "… là ích bằng phân số, tử là âm bê, mẫu là hai a, hết phân số."
+```
+
+`math_mode` mặc định tắt. Hỗ trợ phân số, căn, luỹ thừa, chỉ số dưới, khoảng, tập hợp, tổng và tích phân. Lệnh không hỗ trợ sẽ báo `sea_g2p.MathTextError` trước khi tạo audio. Xem danh sách đầy đủ ở [docs/math.md](docs/math.md).
+
 ### 🦜 Clone giọng nói Zero-shot (SDK) <a name="cloning"></a>
 Clone bất kỳ giọng nào từ một clip ngắn. Clip mẫu được **tự khử nhiễu nền** và **cắt còn ≤ 8 giây** trước khi clone — cứ để `denoise=True` trừ khi clip đã sạch.
 
