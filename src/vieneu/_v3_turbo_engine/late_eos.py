@@ -28,13 +28,20 @@ def stop_length(margins: Sequence[float], minimum: int) -> int:
         peak = margins[i]
         if peak < _PEAK or not margins[i - 1] < peak > margins[i + 1]:
             continue
-        window = margins[i:i + _WINDOW]
-        if not all(_FLOOR <= score < 0 for score in window):
-            continue
-        for j, (left, right) in enumerate(pairwise(window), start=i + 1):
-            if min(left, right) < _NEAR_STOP:
-                continue
-            following = margins[j + 1:j + 1 + _CONFIRM]
-            if len(following) == _CONFIRM and all(_FLOOR <= s < 0 for s in following):
-                return i + 1
+        if _has_sustained_stop(margins, i):
+            return i + 1
     return n
+
+
+def _has_sustained_stop(margins: Sequence[float], start: int) -> bool:
+    """Check for a near-stop pair followed by sustained evidence, even past the window."""
+    window = margins[start:start + _WINDOW]
+    if not all(_FLOOR <= score < 0 for score in window):
+        return False
+    for j, (left, right) in enumerate(pairwise(window), start=start + 1):
+        if min(left, right) < _NEAR_STOP:
+            continue
+        following = margins[j + 1:j + 1 + _CONFIRM]
+        if len(following) == _CONFIRM and all(_FLOOR <= s < 0 for s in following):
+            return True
+    return False
