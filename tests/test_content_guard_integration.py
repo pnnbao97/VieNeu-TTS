@@ -74,3 +74,28 @@ def test_whisper_guard_coordinates_with_cuda_capture_lock():
     with CAPTURE_LOCK.shared():
         with pytest.raises(RuntimeError, match="WhisperTailGuard"):
             guard(audio, 1000, "Hello world")
+
+
+def test_guard_ignores_markup_only_input_without_transcription():
+    guard = WhisperTailGuard(lambda *_: pytest.fail("unexpected transcription"))
+    audio = np.zeros(1000, np.float32)
+    assert guard(audio, 1000, "<|emotion_2|>") is audio
+
+
+@pytest.mark.parametrize("batch", [False, True])
+def test_guard_receives_overridden_text(monkeypatch, batch):
+    normalize = v3turbo.normalize_to_chunks_v3_with_gaps
+    sdk = _sdk(monkeypatch)
+    monkeypatch.setattr(v3turbo, "normalize_to_chunks_v3_with_gaps", normalize)
+    seen = []
+
+    def guard(audio, rate, text):
+        seen.append(text)
+        return audio
+
+    kwargs = dict(content_guard=guard, text_overrides={"BTC": "bitcoin"})
+    if batch:
+        sdk.infer_batch(["BTC is here."], **kwargs)
+    else:
+        sdk.infer("BTC is here.", **kwargs)
+    assert seen == ["bitcoin is here."]

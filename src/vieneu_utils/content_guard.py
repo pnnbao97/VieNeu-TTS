@@ -1,4 +1,5 @@
 """Conservative removal of transcribed speech after a complete requested text."""
+import logging
 import math
 import re
 import threading
@@ -6,9 +7,19 @@ import unicodedata
 
 import numpy as np
 
+from .core_utils import _FRAME_MARKUP_RE
+
+logger = logging.getLogger(__name__)
+
+
+def _keep_audio(audio, reason):
+    logger.debug("Tail guard skipped trimming: %s", reason)
+    return audio
+
 
 def _tokens(text):
     text = unicodedata.normalize("NFC", text).casefold().replace("’", "'")
+    text = _FRAME_MARKUP_RE.sub(" ", text)
     return re.findall(r"[^\W_]+(?:'[^\W_]+)*", text)
 
 
@@ -48,22 +59,24 @@ def trim_unrequested_tail(audio, sample_rate, text, chunks):
         raise ValueError("Expected floating-point mono audio and a positive sample rate")
     expected = _tokens(text)
     if not expected or not len(audio) or not np.isfinite(audio).all():
-        return audio
+        return _keep_audio(audio, "empty text or invalid audio")
     observed = [(token, i) for i, chunk in enumerate(chunks) for token in _tokens(chunk["text"])]
-    if len(observed) <= len(expected) or [t for t, _ in observed[:len(expected)]] != expected:
-        return audio
+    if [t for t, _ in observed[:len(expected)]] != expected:
+        return _keep_audio(audio, "transcript prefix mismatch")
+    if len(observed) == len(expected):
+        return _keep_audio(audio, "no trailing words")
     last = observed[len(expected) - 1][1]
     extra = observed[len(expected)][1]
     if last == extra:
-        return audio
+        return _keep_audio(audio, "shared word timestamp")
     try:
         end = float(chunks[last]["timestamp"][1])
         start = float(chunks[extra]["timestamp"][0])
     except (KeyError, TypeError, ValueError, IndexError):
-        return audio
+        return _keep_audio(audio, "missing or invalid timestamps")
     boundary = _quiet_boundary(audio, sample_rate, end, start)
     if boundary is None:
-        return audio
+        return _keep_audio(audio, "no verified quiet gap")
     result = audio[:boundary].copy()
     fade = min(round(sample_rate * 0.005), boundary - math.ceil(end * sample_rate))
     if fade > 1:
@@ -109,7 +122,7 @@ class WhisperTailGuard:
         from vieneu._v3_turbo_engine.capture_lock import CAPTURE_LOCK
 
         if not len(audio) or not _tokens(text):
-            return audio
+            return _keep_audio(audio, "empty audio or text")
         CAPTURE_LOCK.ensure_not_held("WhisperTailGuard")
         with self._lock, CAPTURE_LOCK.shared():
             result = self._transcribe(audio, sample_rate)

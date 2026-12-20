@@ -1,5 +1,6 @@
 """
 VieNeu-TTS v3 Turbo backend (PyTorch).
+======================================
     from vieneu import Vieneu
     tts = Vieneu(mode="v3turbo")
     wav = tts.infer("Xin chào", ref_audio="ref.wav")   # clone a voice

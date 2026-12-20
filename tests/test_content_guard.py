@@ -63,3 +63,37 @@ def test_curly_apostrophes_and_case_preserve_the_complete_reference(audio):
 def test_integer_audio_is_rejected():
     with pytest.raises(ValueError, match="floating-point"):
         trim_unrequested_tail(np.zeros(10, np.int16), 1000, "Hello", [])
+
+
+def test_markup_is_not_spoken_but_tagged_words_are_required(audio):
+    text = "The <en>a p i</en><|emotion_12|>works."
+    extra = _word("Sure", 1.2, 1.8)
+    matching = [_word("The a p i works", 0, 0.9), extra]
+    missing = [_word("The works", 0, 0.9), extra]
+    assert 900 < len(trim_unrequested_tail(audio, 1000, text, matching)) < 1200
+    assert trim_unrequested_tail(audio, 1000, text, missing) is audio
+
+
+@pytest.mark.parametrize("expected,heard", [
+    ("three options", "3 options"),
+    ("the <en>a p i</en>", "the API"),
+    ("five dollars", "$5"),
+])
+def test_normalization_mismatch_logs_reason_without_text(audio, caplog, expected, heard):
+    chunks = [_word(heard, 0, 0.9), _word("Sure", 1.2, 1.8)]
+    with caplog.at_level("DEBUG", logger="vieneu_utils.content_guard"):
+        assert trim_unrequested_tail(audio, 1000, expected, chunks) is audio
+    assert "prefix mismatch" in caplog.text
+    assert expected not in caplog.text
+    assert heard not in caplog.text
+
+
+@pytest.mark.parametrize("end,reason", [
+    (None, "missing or invalid timestamps"),
+    (1.19, "no verified quiet gap"),
+])
+def test_debug_reason_for_unsafe_boundary(audio, caplog, end, reason):
+    chunks = [_word("Hello", 0, end), _word("Sure", 1.2, 1.8)]
+    with caplog.at_level("DEBUG", logger="vieneu_utils.content_guard"):
+        assert trim_unrequested_tail(audio, 1000, "Hello", chunks) is audio
+    assert reason in caplog.text
