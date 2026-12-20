@@ -4490,7 +4490,7 @@ wheels = [
 
 [[package]]
 name = "vieneu"
-version = "3.8.7"
+version = "3.8.8"
 source = { editable = "." }
 dependencies = [
     { name = "gradio" },
