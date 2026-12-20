@@ -283,6 +283,20 @@ audio = vieneu.infer("Nghe hay quá đi [cười]. Để mình nói tiếp [hắ
 > [!TIP]
 > Temperature ~0.8 ổn định nhất.
 
+### Tự chọn cách đọc (`text_overrides`)
+
+Một số chữ viết tắt đọc khác nhau tuỳ lĩnh vực: `BTC` là "ban tổ chức" trong công văn nhưng là "bitcoin" trong bản tin thị trường, còn `đ/c` đứng trước tên người là "đồng chí". Truyền `text_overrides` để chọn cách đọc:
+
+```python
+audio = vieneu.infer(
+    "đ/c Nguyễn Văn A cho biết BTC giảm 15 bps.",
+    voice="Hải Đăng",
+    text_overrides={"đ/c": "đồng chí", "BTC": "bitcoin", "bps": "điểm cơ bản"},
+)
+```
+
+Khoá phân biệt hoa thường và chỉ khớp nguyên token, nên `BTC` không ảnh hưởng `btc` hay `TT-BTC`. Dùng được với `infer`, `infer_stream` và `infer_batch` trên v3 Turbo và v3 Nano, và được chuyển cho `overrides` của [sea-g2p](https://github.com/pnnbao97/sea-g2p). Muốn sửa cách *phát âm* một từ thì dùng `phoneme_dict` (IPA).
+
 ### 🦜 Clone giọng nói Zero-shot (SDK) <a name="cloning"></a>
 Clone bất kỳ giọng nào từ một clip ngắn. Clip mẫu được **tự khử nhiễu nền** và **cắt còn ≤ 8 giây** trước khi clone — cứ để `denoise=True` trừ khi clip đã sạch.
 

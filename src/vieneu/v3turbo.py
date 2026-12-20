@@ -630,6 +630,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         batch_size: Optional[int] = None,   # GPU: trần chunk/forward (None → self.max_batch_size; 1 → tắt batch)
         *,
         phoneme_dict: Optional[dict] = None,
+        text_overrides: Optional[Dict[str, str]] = None,
         **kwargs: Any,
     ) -> np.ndarray:
         """Synthesize ``text`` into one 48 kHz waveform.
@@ -641,10 +642,18 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         ``phoneme_dict`` optionally overrides the phonemes of specific words, e.g.
         ``{"chánh": "tʃˈeɜɲ"}`` (whole word, case-insensitive, matched after text
         normalization; see :func:`~vieneu_utils.phonemize_text.phonemize_text_with_emotions`).
+
+        ``text_overrides`` optionally changes how specific tokens are READ, before
+        normalization, e.g. ``{"BTC": "bitcoin", "đ/c": "đồng chí"}``. It is passed to
+        sea-g2p's ``overrides``: keys are case-sensitive and match whole tokens only
+        (``BTC`` does not touch ``TT-BTC``). Use it for abbreviations whose reading
+        depends on the domain; use ``phoneme_dict`` to fix the pronunciation of a word.
         """
         speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
 
-        chunks, gaps = normalize_to_chunks_v3_with_gaps(text, max_chars=max_chars)
+        chunks, gaps = normalize_to_chunks_v3_with_gaps(
+            text, max_chars=max_chars, text_overrides=text_overrides
+        )
         if not chunks:
             return np.array([], dtype=np.float32)
 
@@ -683,6 +692,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         apply_watermark: bool = True,
         *,
         phoneme_dict: Optional[dict] = None,
+        text_overrides: Optional[Dict[str, str]] = None,
         **kwargs: Any,
     ) -> Generator[np.ndarray, None, None]:
         """Synthesize ``text`` and yield 48 kHz float32 audio as it is generated.
@@ -692,10 +702,13 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         share a CUDA graph and one codec session, so a server can stream to
         many listeners at once — first audio in ~110-135 ms with up to 8
         streams on an RTX 3060. On CPU/ONNX the engine's own frame-level
-        streaming runs, one call at a time. ``phoneme_dict``: see :meth:`infer`.
+        streaming runs, one call at a time. ``phoneme_dict`` and ``text_overrides``:
+        see :meth:`infer`.
         """
         speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
-        chunks, gaps = normalize_to_chunks_v3_with_gaps(text, max_chars=max_chars)
+        chunks, gaps = normalize_to_chunks_v3_with_gaps(
+            text, max_chars=max_chars, text_overrides=text_overrides
+        )
         pauses = gaps_to_silence(gaps)
         sampling = dict(
             temperature=temperature, top_k=top_k, top_p=top_p,
@@ -808,6 +821,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         batch_size: Optional[int] = None,
         *,
         phoneme_dict: Optional[dict] = None,
+        text_overrides: Optional[Dict[str, str]] = None,
         **kwargs: Any,
     ) -> List[np.ndarray]:
         """Synthesize many texts, returning one waveform each (same order as ``texts``).
@@ -817,6 +831,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         ``batch_size`` — so even many short texts fill the batch and share forward steps.
         On CPU (ONNX) this runs sequentially. Output equals per-text ``infer`` (equivalent,
         not bit-identical to the single path, since sampling runs batched).
+        ``phoneme_dict`` and ``text_overrides``: see :meth:`infer`.
         """
         if not texts:
             return []
@@ -834,7 +849,9 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         flat_chunks: List[str] = []
         owner: List[int] = []
         for ti, t in enumerate(texts):
-            chunks, gaps = normalize_to_chunks_v3_with_gaps(t, max_chars=max_chars)
+            chunks, gaps = normalize_to_chunks_v3_with_gaps(
+                t, max_chars=max_chars, text_overrides=text_overrides
+            )
             per_text_gaps.append(gaps)
             for c in chunks:
                 flat_chunks.append(c)
