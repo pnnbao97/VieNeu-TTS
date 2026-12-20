@@ -197,6 +197,8 @@ def test_other_backends_validate_before_loading_or_generation(module_name, class
 
     cls = getattr(importlib.import_module(f"vieneu.{module_name}"), class_name)
     sdk = object.__new__(cls)
+    if module_name in {"standard", "core_xpu"}:
+        sdk.backbone = sdk.codec = None
     # No engine, voice, network client or tokenizer exists on this instance.
     # Reaching one would fail instead of returning the expected reader error.
     with pytest.raises(MathTextError):
@@ -215,3 +217,18 @@ async def test_remote_async_validates_before_network_request(method, reader):
     sdk = object.__new__(RemoteVieNeuTTS)
     with pytest.raises(MathTextError):
         await getattr(sdk, method)(["$x$", "$x+$"] if "batch" in method else "$x+$", math_mode=True)
+
+
+@pytest.mark.parametrize("method", ["infer", "infer_batch"])
+def test_guard_receives_spoken_math_and_text_overrides(monkeypatch, method, reader):
+    reader("BTC bằng hai ích.")
+    sdk = _sdk(monkeypatch, [])
+    chunks = []
+
+    def guard(audio, sample_rate, text):
+        chunks.append(text)
+        return audio
+
+    _call(sdk, method, "BTC bằng $2x$.", math_mode=True,
+          text_overrides={"BTC": "bitcoin"}, content_guard=guard)
+    assert chunks == ["bitcoin bằng hai ích."]

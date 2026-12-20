@@ -12,6 +12,9 @@ uv run pytest
 
 This will automatically discover and run all test suites in the `tests/` directory.
 
+For model-level investigations that require a CUDA GPU and recorded inputs, see
+[Reproducing v3 Turbo content-fidelity reports](../docs/content_guard.md#reproducing-the-report).
+
 ---
 
 ### Individual Test Suites

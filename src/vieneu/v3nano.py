@@ -444,14 +444,22 @@ class V3NanoVieNeuTTS(BaseVieneuTTS):
         seed: Optional[int] = None,
         max_chars: int = 140,       # Nano was trained on <= 15 s clips: keep chunks short
         apply_watermark: bool = True,
+        text_overrides: Optional[Dict[str, str]] = None,
         math_mode: bool = False,
         **kwargs: Any,
     ) -> np.ndarray:
-        """Synthesize ``text`` into one 24 kHz waveform with a preset ``voice``."""
+        """Synthesize ``text`` into one 24 kHz waveform with a preset ``voice``.
+
+        ``text_overrides`` optionally changes how specific tokens are read, e.g.
+        ``{"BTC": "bitcoin", "đ/c": "đồng chí"}`` (sea-g2p ``overrides``: case-sensitive,
+        whole tokens only), the same as on v3 Turbo.
+        """
         if math_mode:
             text = prepare_math_text(text)
         spk, st = self._resolve_voice(voice, ref_audio, denoise)
-        chunks, gaps = normalize_to_chunks_v3_with_gaps(text, max_chars=max_chars)
+        chunks, gaps = normalize_to_chunks_v3_with_gaps(
+            text, max_chars=max_chars, text_overrides=text_overrides
+        )
         if not chunks:
             return np.array([], dtype=np.float32)
         wavs = self._chunk_wavs(chunks, spk, st, steps or self.default_steps,
@@ -472,15 +480,18 @@ class V3NanoVieNeuTTS(BaseVieneuTTS):
         speed: float = 1.0,
         max_chars: int = 140,
         apply_watermark: bool = True,
+        text_overrides: Optional[Dict[str, str]] = None,
         math_mode: bool = False,
         **kwargs: Any,
     ) -> Generator[np.ndarray, None, None]:
         """Chunk-level streaming: yields each finished chunk (no frame-level streaming —
-        the flow model generates a whole chunk at once)."""
+        the flow model generates a whole chunk at once). ``text_overrides``: see :meth:`infer`."""
         if math_mode:
             text = prepare_math_text(text)
         spk, st = self._resolve_voice(voice, ref_audio, denoise)
-        chunks, gaps = normalize_to_chunks_v3_with_gaps(text, max_chars=max_chars)
+        chunks, gaps = normalize_to_chunks_v3_with_gaps(
+            text, max_chars=max_chars, text_overrides=text_overrides
+        )
         pauses = gaps_to_silence(gaps)
         prev: Optional[np.ndarray] = None
         for ci, chunk in enumerate(chunks):

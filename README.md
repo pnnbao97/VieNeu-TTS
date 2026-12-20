@@ -277,6 +277,20 @@ Inline tags are supported anywhere in the text: `[cười]` (chuckle), `[thở d
 audio = vieneu.infer("Nghe hay quá đi [cười]. Để mình nói tiếp [hắng giọng].", voice="Hải Đăng")
 ```
 
+### Custom readings (`text_overrides`)
+
+Some abbreviations depend on the domain: `BTC` is "ban tổ chức" in an official letter but "bitcoin" in a market report, and `đ/c` before a name is "đồng chí". Pass `text_overrides` to choose how a token is read:
+
+```python
+audio = vieneu.infer(
+    "đ/c Nguyễn Văn A cho biết BTC giảm 15 bps.",
+    voice="Hải Đăng",
+    text_overrides={"đ/c": "đồng chí", "BTC": "bitcoin", "bps": "điểm cơ bản"},
+)
+```
+
+Keys are case-sensitive and match whole tokens only, so `BTC` does not touch `btc` or `TT-BTC`. It works with `infer`, `infer_stream` and `infer_batch` on v3 Turbo and v3 Nano, and is passed to [sea-g2p](https://github.com/pnnbao97/sea-g2p)'s `overrides`. To change how a *word* is pronounced instead, use `phoneme_dict` (IPA).
+
 ### Voice cloning
 
 Clone any voice from a short reference clip. The clip is cleaned up automatically
@@ -291,6 +305,10 @@ audio = vieneu.infer(
 )
 vieneu.save(audio, "cloned.wav")
 ```
+
+For v3 Turbo, pass a `content_guard` to `infer` or `infer_batch` to check each
+completed chunk before joining and watermarking. See the [Whisper recipe](docs/content_guard.md)
+for an example that trims extra speech after a quiet gap.
 
 ### Save & reuse a cloned voice
 

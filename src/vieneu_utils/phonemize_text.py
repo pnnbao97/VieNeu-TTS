@@ -8,7 +8,8 @@ import functools
 import logging
 import re
 import unicodedata
-from typing import Optional
+from collections import OrderedDict
+from typing import Mapping, Optional
 from sea_g2p import SEAPipeline, G2P, Normalizer, punc_norm
 
 logger = logging.getLogger("Vieneu.Phonemizer")
@@ -76,10 +77,14 @@ def _emotion_tag_token(tag: str) -> Optional[str]:
 # sea_g2p.Normalizer ở mọi nơi để không phải truyền punc_norm=True rải rác và để
 # bảo đảm hành vi "luôn luôn" kể cả ở các call-site tương lai.
 class PuncNormalizer:
-    """``sea_g2p.Normalizer`` với punc_norm mặc định True."""
+    """``sea_g2p.Normalizer`` with punc_norm on by default.
 
-    def __init__(self, lang: str = "vi") -> None:
-        self._n = Normalizer(lang=lang)
+    ``overrides`` (optional) is passed straight to ``sea_g2p.Normalizer`` (sea-g2p >= 0.12):
+    ``{token: reading}``, matching whole tokens only, case-sensitive.
+    """
+
+    def __init__(self, lang: str = "vi", overrides: Optional[Mapping[str, str]] = None) -> None:
+        self._n = Normalizer(lang=lang, overrides=dict(overrides)) if overrides else Normalizer(lang=lang)
 
     def normalize(self, text, punc_norm: bool = True):
         return self._n.normalize(text, punc_norm=punc_norm)
@@ -107,11 +112,33 @@ def _get_g2p() -> G2P:
         _g2p = G2P(lang="vi")
     return _g2p
 
-def _get_normalizer() -> PuncNormalizer:
+# One normalizer per ``text_overrides`` set (sea-g2p takes overrides at construction).
+# Keep the few most recent ones, so a caller passing the same dict every time does not
+# rebuild it, while a caller changing the dict on every call cannot grow the cache.
+_OVERRIDE_NORMALIZERS: "OrderedDict[tuple, PuncNormalizer]" = OrderedDict()
+_MAX_OVERRIDE_NORMALIZERS = 8
+
+
+def _get_normalizer(text_overrides: Optional[Mapping[str, str]] = None) -> PuncNormalizer:
+    """The shared normalizer, or with ``text_overrides`` the one built for that set."""
     global _normalizer
-    if _normalizer is None:
-        _normalizer = PuncNormalizer()
-    return _normalizer
+    if not text_overrides:
+        if _normalizer is None:
+            _normalizer = PuncNormalizer()
+        return _normalizer
+    try:
+        key = tuple(sorted(text_overrides.items()))
+    except TypeError:  # keys that cannot be sorted: let sea-g2p raise a clear error
+        return PuncNormalizer(overrides=text_overrides)
+    norm = _OVERRIDE_NORMALIZERS.get(key)
+    if norm is None:
+        norm = PuncNormalizer(overrides=text_overrides)  # sea-g2p checks types and empty keys
+        _OVERRIDE_NORMALIZERS[key] = norm
+        if len(_OVERRIDE_NORMALIZERS) > _MAX_OVERRIDE_NORMALIZERS:
+            _OVERRIDE_NORMALIZERS.popitem(last=False)
+    else:
+        _OVERRIDE_NORMALIZERS.move_to_end(key)
+    return norm
 
 # ---------------------------------------------------------------------------
 # Public API  (same signatures as before — callers don't need to change)
@@ -312,6 +339,7 @@ def _normalized_sentences_by_para(
     text: str,
     skip_normalize: bool = False,
     keep_cues: bool = False,
+    text_overrides: Optional[Mapping[str, str]] = None,
 ) -> list[list[str]]:
     """Text thô -> list ĐOẠN, mỗi đoạn là list CÂU đã normalize.
 
@@ -325,6 +353,9 @@ def _normalized_sentences_by_para(
     ``punc_norm`` KHÔNG bật ở tầng câu: luật "câu < 5 từ ép dấu cuối về ``.``" sẽ
     biến "Thế à?" thành "thế à." ngay giữa chunk, mất ngữ điệu hỏi. Dấu câu cuối
     chỉ được chốt một lần ở tầng CHUNK.
+
+    ``text_overrides`` is applied here, at the FIRST normalization: after this step the
+    original token (e.g. ``BTC``) has become words, so later stages never see it.
     """
     from vieneu_utils.core_utils import split_into_sentences
 
@@ -332,7 +363,7 @@ def _normalized_sentences_by_para(
     if not paragraphs:
         return []
 
-    normalizer = None if skip_normalize else _get_normalizer()
+    normalizer = None if skip_normalize else _get_normalizer(text_overrides)
     out: list[list[str]] = []
     for para in paragraphs:
         sentences = split_into_sentences(para)
@@ -373,7 +404,8 @@ def normalize_to_chunks(
 
 
 def normalize_to_chunks_v3(
-    text: str, max_chars: int = 256, min_chunk_chars: int = 20
+    text: str, max_chars: int = 256, min_chunk_chars: int = 20,
+    text_overrides: Optional[Mapping[str, str]] = None,
 ) -> list[str]:
     """Chia chunk cho đường v3 GIỐNG HỆT v2-gpu: cắt theo độ dài TEXT ĐÃ normalize.
 
@@ -390,7 +422,8 @@ def normalize_to_chunks_v3(
     phonemize từng chunk bằng :func:`phonemize_text_with_emotions`.
     """
     return normalize_to_chunks_v3_with_gaps(
-        text, max_chars=max_chars, min_chunk_chars=min_chunk_chars
+        text, max_chars=max_chars, min_chunk_chars=min_chunk_chars,
+        text_overrides=text_overrides,
     )[0]
 
 
@@ -438,7 +471,8 @@ def _merge_short_chunks(
 
 
 def normalize_to_chunks_v3_with_gaps(
-    text: str, max_chars: int = 256, min_chunk_chars: int = 20
+    text: str, max_chars: int = 256, min_chunk_chars: int = 20,
+    text_overrides: Optional[Mapping[str, str]] = None,
 ) -> tuple[list[str], list[str]]:
     """Như :func:`normalize_to_chunks_v3` nhưng trả kèm loại ranh giới GIỮA các
     chunk để ghép audio nghỉ dài/ngắn theo ngữ cảnh.
@@ -451,6 +485,10 @@ def normalize_to_chunks_v3_with_gaps(
     Ranh giới ``sentence``/``minor`` được phân loại LẠI trên chunk ĐÃ ``punc_norm``
     (punc_norm có thể ép dấu cuối cho câu ngắn) để khớp intonation audio thật;
     ``para`` (ngắt đoạn) giữ nguyên — kể cả trên đường có emotion cue.
+
+    ``text_overrides`` (optional): ``{token: reading}`` passed to sea-g2p's ``overrides``,
+    e.g. ``{"BTC": "bitcoin", "đ/c": "đồng chí"}``. Whole tokens only, case-sensitive;
+    ``None``/``{}`` gives exactly the default output.
     """
     from vieneu_utils.core_utils import pack_sentences_into_chunks, _classify_gap
 
@@ -460,7 +498,9 @@ def normalize_to_chunks_v3_with_gaps(
     keep_cues = "[" in text or "<|emotion_" in text
     chunks: list[str] = []
     gaps: list[str] = []
-    for sentences in _normalized_sentences_by_para(text, keep_cues=keep_cues):
+    for sentences in _normalized_sentences_by_para(
+        text, keep_cues=keep_cues, text_overrides=text_overrides
+    ):
         para_chunks = pack_sentences_into_chunks(sentences, max_chars=max_chars)
         if not para_chunks:
             continue
