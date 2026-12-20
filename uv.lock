@@ -3372,9 +3372,9 @@ dependencies = [
     { name = "idna" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ac/c3/e2a2b89f2d3e2179abd6d00ebd70bff6273f37fb3e0cc209f48b39d00cbf/requests-2.34.2.tar.gz", hash = "sha256:f288924cae4e29463698d6d60bc6a4da69c89185ad1e0bcc4104f584e960b9ed", size = 142856, upload-time = "2026-05-14T19:25:27Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ac/c3/e2a2b89f2d3e2179abd6d00ebd70bff6273f37fb3e0cc209f48b39d00cbf/requests-2.34.2.tar.gz", hash = "sha256:f288924cae4e29463698d6d60bc6a4da69c89185ad1e0bcc4104f584e960b9ed", size = 142856, upload-time = "2026-05-14T19:25:27.735Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl", hash = "sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0", size = 73075, upload-time = "2026-05-14T19:25:26Z" },
+    { url = "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl", hash = "sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0", size = 73075, upload-time = "2026-05-14T19:25:26.443Z" },
 ]
 
 [[package]]
@@ -3657,16 +3657,16 @@ wheels = [
 
 [[package]]
 name = "sea-g2p"
-version = "0.9.1"
+version = "0.12.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4a/b7/e1b8ea81f220a719a57c2e1da439cf0396f36f257bf145ba4502554f0823/sea_g2p-0.9.1.tar.gz", hash = "sha256:9ecb286442c34c96b8a2f20bf32196c168271600a8bad1cf23825d0e1b8fb3da", size = 29833348, upload-time = "2026-08-26T01:51:22.546Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/49/0c/db6cc423498f188e079a643a12a31230ce500f0f80e116442bdd8974f164/sea_g2p-0.12.0.tar.gz", hash = "sha256:ba09b27cb72228dc53a3a7c9448a71d96761df4052f8cb4318d78865757d2b93", size = 29842787, upload-time = "2026-12-20T04:08:28.192Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/19/c5/0b1d3f831d4d872040150ce5e73daf69650ac8319f3e2a222c78c06d2f24/sea_g2p-0.9.1-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:80c1bac1c791f6d92a0f82e14bcd390dfc96538202b70bcd843c0103c9c760b2", size = 27690025, upload-time = "2026-08-26T01:51:06.694Z" },
-    { url = "https://files.pythonhosted.org/packages/24/6a/b5141611390a4dbac56ee9c06f1c364239e364022580d93ed5e76559a563/sea_g2p-0.9.1-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:685c906b47d420c1e212afb1fad1bc3c36aa9f6729e3e72d2e0aa38fc78e4f44", size = 27760277, upload-time = "2026-08-26T01:51:09.498Z" },
-    { url = "https://files.pythonhosted.org/packages/8f/f3/6ad06ab44c872d7d07266965682067e89b8a79eb96ece78e5393792e886b/sea_g2p-0.9.1-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:47d01f303093a287e63de9bfb067593425ef65a161c16532c41f45afbcd93fd2", size = 27974285, upload-time = "2026-08-26T01:51:12.168Z" },
-    { url = "https://files.pythonhosted.org/packages/b1/71/0878a2f3fd3f827dc95c859e25d042bd98698f60d639e44405ac3f7adc68/sea_g2p-0.9.1-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:d80682d652f080e0b3c3c33096e18823f98d1238a26805792443732286d2accf", size = 27870760, upload-time = "2026-08-26T01:51:14.696Z" },
-    { url = "https://files.pythonhosted.org/packages/7f/3f/dd035cfc623add72c81838490b01fda2c8f78df9de31d1ada74603ab9c18/sea_g2p-0.9.1-cp310-abi3-win32.whl", hash = "sha256:3273e36cf2ff1883b88ed53dfe24d682c30b4d3efc6fe91d53acb0ff29f2f4ba", size = 27441135, upload-time = "2026-08-26T01:51:17.787Z" },
-    { url = "https://files.pythonhosted.org/packages/98/2d/4553efd8f340f332eb5976118e441b09ec95cf60d27fd1ad04240d885905/sea_g2p-0.9.1-cp310-abi3-win_amd64.whl", hash = "sha256:b6d7c09afb83750abe61735ad2e60f5c20b4cdfac30b1b9b1904de9f64f10c32", size = 27531798, upload-time = "2026-08-26T01:51:20.231Z" },
+    { url = "https://files.pythonhosted.org/packages/b5/21/7bc5505a110fa1372f2965c524ec986095988a22dcc817dee14b7b596138/sea_g2p-0.12.0-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:5ada0629699da134d946dd042f0cf1136443a66edc7a9e708066295cfbfa3477", size = 27721016, upload-time = "2026-12-20T04:08:06.928Z" },
+    { url = "https://files.pythonhosted.org/packages/64/3e/03390fd29ce490729e62255a891eee897baea0331f8470b84826726423cd/sea_g2p-0.12.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:d5054fd682ae8d2a65a63804736648e374cf6787d8677662fc941894f9a2e840", size = 27749070, upload-time = "2026-12-20T04:08:10.374Z" },
+    { url = "https://files.pythonhosted.org/packages/db/0e/a5d05a0af9a93477679c5a79de992bc4d33836d113e6127ed8bbd1684848/sea_g2p-0.12.0-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:9beff3e86d33cb8d8cdcc3aceeb4791a268d93ba79bb37acfc38700dfb3e0a0c", size = 27992523, upload-time = "2026-12-20T04:08:13.773Z" },
+    { url = "https://files.pythonhosted.org/packages/03/10/615edd51c0f6a9b78ce5028de31e8dc5131b63711dec70914659215b2b2e/sea_g2p-0.12.0-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:821d16530d6544ccc71c9016ed4ef1db43ac57d2ad147acae3a0ff2256ac09b0", size = 27904180, upload-time = "2026-12-20T04:08:17.123Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/3b/d8892120cbb41cd10d7bad7a28660877d5218fa6a84b130ce504c93a9292/sea_g2p-0.12.0-cp310-abi3-win32.whl", hash = "sha256:b3bb3ccd265b64bcce328ac9a5f4754ccc3bf9b300f032d6ee774a70c0f1429c", size = 27467698, upload-time = "2026-12-20T04:08:20.72Z" },
+    { url = "https://files.pythonhosted.org/packages/61/24/598fef6bb3d44b503372c99a4c843f9890213c262b0e6ebeb7aa2897b28a/sea_g2p-0.12.0-cp310-abi3-win_amd64.whl", hash = "sha256:406b3f395bbc582ed081b7075e4f7cd62a7e593e3130e44714903dc75442f0c5", size = 27557447, upload-time = "2026-12-20T04:08:24.304Z" },
 ]
 
 [[package]]
@@ -4454,9 +4454,9 @@ wheels = [
 name = "urllib3"
 version = "2.8.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e3/05/b17359e1cefb4f909b5e40b1b90a496d987258916dbbf88e842c729f510e/urllib3-2.8.0.tar.gz", hash = "sha256:63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63", size = 458972, upload-time = "2026-09-15T19:29:36Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e3/05/b17359e1cefb4f909b5e40b1b90a496d987258916dbbf88e842c729f510e/urllib3-2.8.0.tar.gz", hash = "sha256:63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63", size = 458972, upload-time = "2026-09-15T19:29:36.253Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl", hash = "sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3", size = 135717, upload-time = "2026-09-15T19:29:34Z" },
+    { url = "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl", hash = "sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3", size = 135717, upload-time = "2026-09-15T19:29:34.577Z" },
 ]
 
 [[package]]
@@ -4585,7 +4585,7 @@ requires-dist = [
     { name = "resemble-perth", marker = "extra == 'watermark'", specifier = ">=1.0.1" },
     { name = "safetensors", marker = "extra == 'cuda'" },
     { name = "safetensors", marker = "extra == 'finetune'" },
-    { name = "sea-g2p", specifier = ">=0.9.1" },
+    { name = "sea-g2p", specifier = ">=0.12.0" },
     { name = "soundfile" },
     { name = "soxr" },
     { name = "tokenizers", specifier = ">=0.20" },
