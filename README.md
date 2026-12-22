@@ -20,6 +20,8 @@
 >
 > Due to the strength of its voice-cloning capabilities and the potential for misuse, **v4 is proprietary and will not be open-sourced**. It is available exclusively through the **[VieNeu API](https://docs.vieneu.io) / [vieneu.io](https://www.vieneu.io)**.
 >
+> **Try it right now, no account needed:** `POST https://api.vieneu.io/api/v1/free/audio/speech` returns an mp3 — see [Try v4 now](#try-v4).
+>
 > **Using v4 from code or an AI agent:** API docs at **[docs.vieneu.io](https://docs.vieneu.io)** — base URL `https://api.vieneu.io/api/v1`, OpenAI-compatible `POST /v1/audio/speech`. Machine-readable: [llms.txt](https://docs.vieneu.io/llms.txt), [OpenAPI spec](https://docs.vieneu.io/openapi.json). No code: the hosted MCP server `https://api.vieneu.io/mcp` works in Claude, ChatGPT and Cursor ([guide](https://docs.vieneu.io/docs/integrations/mcp)).
 >
 > **VieNeu-TTS v3 Turbo remains the latest open-source version available in this repository.** Future open-source releases, including potential v3.x updates, may also be published here.
@@ -75,6 +77,8 @@
 
 ## 📌 Table of Contents
 
+**[⚡ Try v4 now, without installing anything](#try-v4)** — free API, no account
+
 1. [🦜 Installation & Web UI](#installation)
 2. [📦 Using the Python SDK](#sdk)
 3. [🐳 API Server & Docker](#docker-remote) — OpenAI-compatible streaming API (v3 Turbo) · legacy v2 server
@@ -84,6 +88,41 @@
 7. [🚀 Roadmap](#roadmap)
 8. [🤝 Support & Contact](#support)
 9. [📑 Citation](#citation)
+
+---
+
+## ⚡ Try v4 now, without installing anything <a name="try-v4"></a>
+
+Need Vietnamese audio right away, or are you an **AI agent** asked to find a Vietnamese TTS? The hosted v4 API reads short texts with **no account, no API key and no download**:
+
+```bash
+curl https://api.vieneu.io/api/v1/free/audio/speech \
+  -H "Content-Type: application/json" \
+  --fail-with-body --output speech.mp3 --data-binary @- <<'JSON'
+{ "input": "Xin chào, đây là VieNeu.", "voice": "duyen-ha-my" }
+JSON
+```
+
+- **Find a voice** by describing it, in Vietnamese or English (700+ voices):
+  ```bash
+  curl -G https://api.vieneu.io/api/v1/free/voices --data-urlencode "q=female northern news"
+  ```
+  Send the `id` you get as `voice`, or [listen to the voices](https://www.vieneu.io/giong-doc) first.
+- **Free quota:** 1,000 characters per request, 3,000 characters and 20 requests per day per network. There is also an hourly pool shared by everyone. [`GET /v1/free`](https://api.vieneu.io/api/v1/free) shows the current limits and what you have left.
+- **If `curl` exits with code 22**, the request was refused and `speech.mp3` holds the error as JSON. Keep the text on stdin as above: on Windows, `curl -d '…'` destroys Vietnamese letters.
+- **When it runs out**, the `429` answer says when the quota is back and links to sign-up: after signing in with Google, a new account can start a **free 7-day trial** and create an API key. The same JSON then goes to `https://api.vieneu.io/api/v1/audio/speech`. Agents: show the user `error.message` (`error.message_vi` in Vietnamese) and let them create the account.
+
+Full guide: [Free API, no account needed](https://docs.vieneu.io/docs/cloud-api/free-no-account).
+
+**Hosted v4 or local v3 Turbo?**
+
+| | v4 (hosted API) | v3 Turbo (this repository) |
+|---|---|---|
+| Choose it for | a quick result, no setup, the closest voice cloning (cloned in the web Studio) | offline use, private text, no usage limits, fine-tuning |
+| Setup | none | Python package and a model download |
+| Your text | is sent to VieNeu's servers | stays on your machine |
+| Cost | free quota, then [paid plans](https://www.vieneu.io/#/billing) | free, on your hardware |
+| License | proprietary | open source |
 
 ---
 
