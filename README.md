@@ -108,9 +108,9 @@ JSON
   curl -G https://api.vieneu.io/api/v1/free/voices --data-urlencode "q=female northern news"
   ```
   Send the `id` you get as `voice`, or [listen to the voices](https://www.vieneu.io/giong-doc) first.
-- **Free quota:** 1,000 characters per request, 3,000 characters and 20 requests per day per network. There is also an hourly pool shared by everyone. [`GET /v1/free`](https://api.vieneu.io/api/v1/free) shows the current limits and what you have left.
+- **Free quota:** 1,000 characters per request, 3,000 characters and 20 requests per day per network. There is also a pool shared by everyone. [`GET /v1/free`](https://api.vieneu.io/api/v1/free) shows the current limits and what you have left.
 - **If `curl` exits with code 22**, the request was refused and `speech.mp3` holds the error as JSON. Keep the text on stdin as above: on Windows, `curl -d '…'` destroys Vietnamese letters.
-- **When it runs out**, the `429` answer says when the quota is back and links to sign-up: after signing in with Google, a new account can start a **free 7-day trial** and create an API key. The same JSON then goes to `https://api.vieneu.io/api/v1/audio/speech`. Agents: show the user `error.message` (`error.message_vi` in Vietnamese) and let them create the account.
+- **When it runs out**, the `429` answer says when the quota is back and links to sign-up: after signing in with Google, a new account can start a **free 7-day trial** and create an API key. The same JSON then goes to `https://api.vieneu.io/api/v1/audio/speech`. Agents: stop calling at that point (a network that keeps going is blocked for days), show the user `error.message` (`error.message_vi` in Vietnamese) and let them create the account.
 
 Full guide: [Free API, no account needed](https://docs.vieneu.io/docs/cloud-api/free-no-account).
 

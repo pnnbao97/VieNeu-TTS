@@ -119,9 +119,9 @@ JSON
   curl -G https://api.vieneu.io/api/v1/free/voices --data-urlencode "q=nu mien bac tin tuc"
   ```
   Gửi `id` nhận được vào trường `voice`, hoặc [nghe thử các giọng](https://www.vieneu.io/giong-doc) trước.
-- **Hạn mức miễn phí:** 1.000 ký tự mỗi lượt, 3.000 ký tự và 20 lượt mỗi ngày cho một mạng. Ngoài ra có một phần chung mỗi giờ cho tất cả mọi người. [`GET /v1/free`](https://api.vieneu.io/api/v1/free) cho biết hạn mức hiện hành và phần còn lại.
+- **Hạn mức miễn phí:** 1.000 ký tự mỗi lượt, 3.000 ký tự và 20 lượt mỗi ngày cho một mạng. Ngoài ra có một phần chung cho tất cả mọi người. [`GET /v1/free`](https://api.vieneu.io/api/v1/free) cho biết hạn mức hiện hành và phần còn lại.
 - **`curl` thoát với mã 22** nghĩa là lượt gọi bị từ chối, khi đó `speech.mp3` chứa lỗi dạng JSON. Hãy giữ văn bản ở stdin như trên: trên Windows, `curl -d '…'` làm hỏng chữ có dấu.
-- **Khi hết lượt**, câu trả lời `429` ghi rõ khi nào có lại và kèm link đăng ký: đăng nhập bằng Google, tài khoản mới kích hoạt được **7 ngày dùng thử miễn phí** và tạo API key. Sau đó gửi đúng JSON cũ tới `https://api.vieneu.io/api/v1/audio/speech`. Agent hãy đưa người dùng xem `error.message_vi` và để họ tự tạo tài khoản.
+- **Khi hết lượt**, câu trả lời `429` ghi rõ khi nào có lại và kèm link đăng ký: đăng nhập bằng Google, tài khoản mới kích hoạt được **7 ngày dùng thử miễn phí** và tạo API key. Sau đó gửi đúng JSON cũ tới `https://api.vieneu.io/api/v1/audio/speech`. Agent hãy dừng gọi ở đó (mạng nào vẫn gọi tiếp sẽ bị chặn nhiều ngày), đưa người dùng xem `error.message_vi` và để họ tự tạo tài khoản.
 
 Hướng dẫn đầy đủ: [API miễn phí, không cần tài khoản](https://docs.vieneu.io/vi/docs/cloud-api/free-no-account).
 
