@@ -183,7 +183,7 @@ class VieNeuTTSv3Turbo:
         from vieneu_utils.phonemize_text import phonemize_text_with_emotions
         return phonemize_text_with_emotions(text or "")
 
-    def infer(self, phonemes: Optional[str]=None, text: Optional[str]=None, ref_codes: Optional[np.ndarray]=None, speaker_emb: Optional[np.ndarray]=None, style=None, use_ref_codes: bool=True, temperature: float=0.8, top_k: int=25, top_p: float=0.95, max_new_frames: int=300, repetition_penalty: float=1.2, repetition_window: int=DEFAULT_REP_WINDOW, frame_cap: bool=True) -> np.ndarray:
+    def infer(self, phonemes: Optional[str]=None, text: Optional[str]=None, ref_codes: Optional[np.ndarray]=None, speaker_emb: Optional[np.ndarray]=None, style=None, use_ref_codes: bool=True, temperature: float=0.8, top_k: int=25, top_p: float=0.95, max_new_frames: int=300, repetition_penalty: float=1.2, repetition_window: int=DEFAULT_REP_WINDOW, frame_cap: bool=True, style_token_id: Optional[int]=None) -> np.ndarray:
         """Synthesize one (already phonemized) chunk into a float32, 48 kHz waveform.
 
         Args:
@@ -191,6 +191,7 @@ class VieNeuTTSv3Turbo:
             ref_codes / speaker_emb: reference voice from :meth:`prepare_reference`.
             style: DEPRECATED and ignored — the speaking style is carried by the
                 reference, so generation is always the natural style.
+            style_token_id: reading-style head token; ``None`` is the natural style.
             use_ref_codes: keep the in-context reference frames (fidelity) or drop
                 them and rely on the speaker embedding only (consistency).
             frame_cap: chặn ``max_new_frames`` theo độ dài phoneme
@@ -202,7 +203,7 @@ class VieNeuTTSv3Turbo:
         if frame_cap:
             from vieneu_utils.core_utils import max_expected_frames
             max_new_frames = min(max_new_frames, max_expected_frames(phonemes))
-        gen = lambda: self._generate_codes(phonemes, None, ref_codes, speaker_emb, style, use_ref_codes, temperature, top_k, top_p, max_new_frames, repetition_penalty, repetition_window)
+        gen = lambda: self._generate_codes(phonemes, None, ref_codes, speaker_emb, style, use_ref_codes, temperature, top_k, top_p, max_new_frames, repetition_penalty, repetition_window, style_token_id)
         codes = gen()
         wav = self._decode_codes(codes)
         # Babble guard: chunk rất ngắn "nói thêm" sau stop token trượt -> sinh lại
@@ -224,7 +225,7 @@ class VieNeuTTSv3Turbo:
                 logging.getLogger("Vieneu.V3Turbo").info("🔁 " + babble_log_line(best, tries, max_new_frames))
         return wav
 
-    def infer_stream(self, phonemes: Optional[str]=None, text: Optional[str]=None, ref_codes: Optional[np.ndarray]=None, speaker_emb: Optional[np.ndarray]=None, style=None, use_ref_codes: bool=True, temperature: float=0.8, top_k: int=25, top_p: float=0.95, max_new_frames: int=300, chunk_frames: int=25, repetition_penalty: float=1.2, repetition_window: int=DEFAULT_REP_WINDOW, frame_cap: bool=True) -> Generator[np.ndarray, None, None]:
+    def infer_stream(self, phonemes: Optional[str]=None, text: Optional[str]=None, ref_codes: Optional[np.ndarray]=None, speaker_emb: Optional[np.ndarray]=None, style=None, use_ref_codes: bool=True, temperature: float=0.8, top_k: int=25, top_p: float=0.95, max_new_frames: int=300, chunk_frames: int=25, repetition_penalty: float=1.2, repetition_window: int=DEFAULT_REP_WINDOW, frame_cap: bool=True, style_token_id: Optional[int]=None) -> Generator[np.ndarray, None, None]:
         """Like :meth:`infer` but yields the waveform in chunks for low latency."""
         phonemes = self._resolve_phonemes(phonemes, text)
         if frame_cap:
@@ -233,7 +234,7 @@ class VieNeuTTSv3Turbo:
         spk_t = self._resolve_speaker_emb(speaker_emb)
         if not use_ref_codes:
             ref_codes = None
-        style_id = self._resolve_style_id()
+        style_id = self._resolve_style_id() if style_token_id is None else style_token_id
         prompt_2d = self._build_prompt_2d(phonemes, None, ref_codes, style_id)
         # The stream before this one may hold _lock while it waits for a capture.
         CAPTURE_LOCK.ensure_not_held("infer_stream")
@@ -251,10 +252,10 @@ class VieNeuTTSv3Turbo:
             slot_row[:, 0, 1:] = frame_codes.to(slot_row.device)
 
     @torch.no_grad()
-    def _generate_codes(self, phonemes, text, ref_codes, speaker_emb, style, use_ref_codes, temperature, top_k, top_p, max_new_frames, repetition_penalty: float=1.2, repetition_window: int=DEFAULT_REP_WINDOW) -> torch.LongTensor:
+    def _generate_codes(self, phonemes, text, ref_codes, speaker_emb, style, use_ref_codes, temperature, top_k, top_p, max_new_frames, repetition_penalty: float=1.2, repetition_window: int=DEFAULT_REP_WINDOW, style_token_id: Optional[int]=None) -> torch.LongTensor:
         # Device work holds CAPTURE_LOCK shared frame by frame: a capture in
         # another thread waits for one frame, not for the whole utterance.
-        style_id = self._resolve_style_id()   # `style` deprecated/ignored
+        style_id = self._resolve_style_id() if style_token_id is None else style_token_id
         with CAPTURE_LOCK.shared():
             spk_t = self._resolve_speaker_emb(speaker_emb)
             if not use_ref_codes:

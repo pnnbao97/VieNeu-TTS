@@ -269,6 +269,11 @@ audio = vieneu.infer("Bản tin sáng nay.", voice="Hải Đăng", style="tin_tu
 audio = vieneu.infer("Bản tin sáng nay.", voice="Hải Đăng")
 ```
 
+To select one of the checkpoint's trained style tokens explicitly, pass
+`reading_style="tu_nhien"`, `"tin_tuc"` or `"doc_truyen"`; `vieneu.capabilities()`
+lists what the loaded model declares. It is not an emotion control, and on preset
+voices its effect was not separable from noise: see [docs/reading_style.md](docs/reading_style.md).
+
 ### Emotion cues (experimental)
 
 Inline tags are supported anywhere in the text: `[cười]` (chuckle), `[thở dài]` (sigh), `[hắng giọng]` (clear throat).
