@@ -57,6 +57,20 @@ def _phonemize(text: str, phoneme_dict: Optional[dict]) -> str:
 
 logger = logging.getLogger("Vieneu.V3Turbo")
 
+# Reference clips longer than this are trimmed before enrollment (engine default).
+DEFAULT_MAX_REF_SECONDS = 8.0
+
+
+def _check_max_ref_seconds(max_ref_seconds: float) -> float:
+    """Return ``max_ref_seconds`` as a float; raise ``ValueError`` unless it is > 0."""
+    try:
+        value = float(max_ref_seconds)
+    except (TypeError, ValueError):
+        raise ValueError(f"max_ref_seconds must be a positive number, got {max_ref_seconds!r}") from None
+    if not value > 0 or value == float("inf"):
+        raise ValueError(f"max_ref_seconds must be a positive finite number, got {max_ref_seconds!r}")
+    return value
+
 
 def _featured_rank(v: dict) -> Optional[int]:
     """``featured`` from a voices JSON entry as a positive int, else ``None``."""
@@ -348,9 +362,16 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
 
     REF_CACHE_MAX = 32   # distinct clips kept (LRU); each entry is a few hundred KB
 
-    def _enroll_reference(self, ref_audio: Union[str, Path], denoise: bool, use_ref_codes: bool
+    def _enroll_reference(self, ref_audio: Union[str, Path], denoise: bool, use_ref_codes: bool,
+                          max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS,
                           ) -> Tuple[np.ndarray, Optional[np.ndarray]]:
-        """Trim → engine.prepare_reference, memoised on the clip's content."""
+        """Trim → engine.prepare_reference, memoised on the clip's content.
+
+        ``max_ref_seconds`` caps how much of the clip is enrolled; it is part of
+        the cache key, so the same clip enrolled with different limits is kept
+        as separate entries.
+        """
+        max_ref_seconds = _check_max_ref_seconds(max_ref_seconds)
         import hashlib
         import os
         key = None
@@ -358,7 +379,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
             # blake2b: fast content fingerprint (not a security boundary, but keeps
             # the weak-hash linter quiet); 16-byte digest is plenty for a cache key.
             digest = hashlib.blake2b(Path(ref_audio).read_bytes(), digest_size=16).hexdigest()
-            key = (digest, bool(denoise), bool(use_ref_codes))
+            key = (digest, bool(denoise), bool(use_ref_codes), max_ref_seconds)
         except OSError:
             pass   # unreadable path: let the engine raise its own error below
         if key is not None and key in self._ref_cache:
@@ -366,7 +387,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
             return self._ref_cache[key]
         clean_ref = self._preclean_reference_audio(ref_audio)
         try:
-            out = self.engine.prepare_reference(str(clean_ref), denoise=denoise, use_ref_codes=use_ref_codes)
+            out = self.engine.prepare_reference(str(clean_ref), denoise=denoise, use_ref_codes=use_ref_codes,
+                                                max_seconds=max_ref_seconds)
         finally:
             if clean_ref and Path(clean_ref).resolve() != Path(ref_audio).resolve():
                 try:
@@ -379,10 +401,15 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
                 self._ref_cache.popitem(last=False)
         return out
 
-    def encode_reference(self, ref_audio: Union[str, Path], denoise: bool = True) -> Tuple[np.ndarray, np.ndarray]:
+    def encode_reference(self, ref_audio: Union[str, Path], denoise: bool = True, *,
+                         max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS) -> Tuple[np.ndarray, np.ndarray]:
         """Enroll a voice from a wav → ``(speaker_emb, ref_codes)``.
+
+        ``max_ref_seconds``: only the first ``max_ref_seconds`` of the clip are
+        enrolled (default 8 s). Must be > 0.
         """
-        return self._enroll_reference(ref_audio, denoise=denoise, use_ref_codes=True)
+        return self._enroll_reference(ref_audio, denoise=denoise, use_ref_codes=True,
+                                      max_ref_seconds=max_ref_seconds)
 
     def denoise(self, ref_audio: Union[str, Path], out_path: Optional[Union[str, Path]] = None,
                 max_seconds: Optional[float] = None) -> Tuple[np.ndarray, int]:
@@ -482,13 +509,16 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         logger.info(f"💾 Saved {len(presets)} voices → {path}")
         return str(path)
 
-    def _resolve_ref(self, voice, ref_audio, denoise, use_ref_codes) -> Tuple[np.ndarray, Optional[np.ndarray]]:
+    def _resolve_ref(self, voice, ref_audio, denoise, use_ref_codes,
+                     max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS) -> Tuple[np.ndarray, Optional[np.ndarray]]:
         """Resolve the requested voice to ``(speaker_emb, ref_codes)``.
 
         Precedence: cloned ``ref_audio`` → preset ``voice`` (name or dict) → default preset.
         """
+        max_ref_seconds = _check_max_ref_seconds(max_ref_seconds)
         if ref_audio is not None:
-            return self._enroll_reference(ref_audio, denoise=denoise, use_ref_codes=use_ref_codes)
+            return self._enroll_reference(ref_audio, denoise=denoise, use_ref_codes=use_ref_codes,
+                                          max_ref_seconds=max_ref_seconds)
         preset = None
         if isinstance(voice, str):
             name = self.resolve_voice_name(voice)
@@ -636,6 +666,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         text_overrides: Optional[Dict[str, str]] = None,
         content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
         math_mode: bool = False,
+        max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS,
         **kwargs: Any,
     ) -> np.ndarray:
         """Synthesize ``text`` into one 48 kHz waveform.
@@ -658,7 +689,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         """
         if math_mode:
             text = prepare_math_text(text)
-        speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
+        speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes,
+                                                   max_ref_seconds)
 
         chunks, gaps = normalize_to_chunks_v3_with_gaps(
             text, max_chars=max_chars, text_overrides=text_overrides
@@ -707,6 +739,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         text_overrides: Optional[Dict[str, str]] = None,
         content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
         math_mode: bool = False,
+        max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS,
         **kwargs: Any,
     ) -> Generator[np.ndarray, None, None]:
         """Synthesize ``text`` and yield 48 kHz float32 audio as it is generated.
@@ -725,7 +758,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
             raise ValueError("content_guard requires infer() or infer_batch(); streaming audio is already emitted")
         if math_mode:
             text = prepare_math_text(text)
-        speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
+        speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes,
+                                                   max_ref_seconds)
         chunks, gaps = normalize_to_chunks_v3_with_gaps(
             text, max_chars=max_chars, text_overrides=text_overrides
         )
@@ -844,6 +878,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         text_overrides: Optional[Dict[str, str]] = None,
         content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
         math_mode: bool = False,
+        max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS,
         **kwargs: Any,
     ) -> List[np.ndarray]:
         """Synthesize many texts, returning one waveform each (same order as ``texts``).
@@ -862,7 +897,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         if not texts:
             return []
 
-        speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
+        speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes,
+                                                   max_ref_seconds)
         bs = self.max_batch_size if batch_size is None else max(1, int(batch_size))
         sampling = dict(
             temperature=temperature, top_k=top_k, top_p=top_p,
