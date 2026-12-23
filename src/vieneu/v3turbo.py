@@ -155,6 +155,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         onnx_dir: Optional[str] = None,
         precision: str = "fp32",   # ONNX/CPU backbone: "fp32" (mặc định, chất-lượng-tối-đa) | "int8" (nhanh ~3x/frame, nhỏ 4x; cần CPU hỗ trợ VNNI để không bị méo)
         onnx_subfolder: Optional[str] = None,   # override thủ công subfolder; None → suy từ `precision`
+        codec_dir: Optional[str] = None,   # ONNX/CPU: thư mục codec MOSS ONNX local; None → tải từ Hub. Bỏ qua trên PyTorch (dùng `moss_tokenizer`).
         threads: int = 0,   # ONNX/CPU intra-op threads; 0 = mặc định engine (~nhân vật lý, cap 8). Đặt số cụ thể để tinh chỉnh.
         max_batch_size: int = 32,   # GPU/PyTorch: trần số chunk gộp vào một forward (static batching). Batch thực = min(số_chunk, max_batch_size). Bỏ qua trên CPU/ONNX.
         max_streams: int = 16,   # GPU/PyTorch: số luồng `infer_stream` phục vụ đồng thời (continuous batching, một CUDA graph). Đo trên RTX 3060: 8 luồng chunk đầu ~135 ms, 16 ~200 ms, 32 ~260 ms. Bỏ qua trên CPU/ONNX.
@@ -190,6 +191,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
                 onnx_repo=onnx_repo,
                 onnx_dir=onnx_dir,
                 onnx_subfolder=onnx_subfolder,
+                codec_dir=codec_dir,
                 threads=threads,
             )
             self.backend = "onnx"
