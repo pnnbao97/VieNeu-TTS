@@ -46,3 +46,24 @@ def test_moss_tokenizer_trust_is_limited_to_official_repo(monkeypatch):
     assert m.moss_trust_remote_code("/tmp/some/local/dir") is False
     monkeypatch.setenv("VIENEU_TRUST_REMOTE_CODE", "1")
     assert m.moss_trust_remote_code("attacker/MOSS-Audio-Tokenizer-Nano") is True
+
+
+def test_moss_tokenizer_trusts_existing_local_directory(monkeypatch, tmp_path):
+    # A local codec copy (offline / air-gapped setups) must load without the env opt-in.
+    m = _engine_module()
+    monkeypatch.delenv("VIENEU_TRUST_REMOTE_CODE", raising=False)
+    local = tmp_path / "moss-codec"
+    local.mkdir()
+    assert m.moss_trust_remote_code(str(local)) is True
+    assert m.moss_trust_remote_code(local) is True
+
+
+def test_moss_tokenizer_does_not_trust_files_or_missing_paths(monkeypatch, tmp_path):
+    m = _engine_module()
+    monkeypatch.delenv("VIENEU_TRUST_REMOTE_CODE", raising=False)
+    f = tmp_path / "config.json"
+    f.write_text("{}", encoding="utf-8")
+    assert m.moss_trust_remote_code(str(f)) is False
+    assert m.moss_trust_remote_code(str(tmp_path / "missing")) is False
+    # A remote repo id is never mistaken for a directory, even one that looks local.
+    assert m.moss_trust_remote_code("attacker/MOSS-Audio-Tokenizer-Nano") is False

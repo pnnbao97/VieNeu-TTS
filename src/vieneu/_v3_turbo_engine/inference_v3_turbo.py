@@ -41,14 +41,21 @@ import logging
 _MAX_REF_SECONDS = 8.0
 
 # The official MOSS audio tokenizer ships its modelling code in the repo (config.json
-# auto_map), so it is loaded with trust_remote_code=True by exact repo id. Any other
-# ``moss_tokenizer_path`` is caller-supplied and runs its repo's Python only with
+# auto_map), so it is loaded with trust_remote_code=True by exact repo id. A local
+# directory is accepted too: reading it needs filesystem access, which already
+# allows running arbitrary code. Any other ``moss_tokenizer_path`` (a remote repo
+# id) is caller-supplied and runs its repo's Python only with
 # VIENEU_TRUST_REMOTE_CODE=1 (GHSA-v89x-433c-4w5r).
 TRUSTED_MOSS_TOKENIZER = "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano"
 
 
 def moss_trust_remote_code(moss_tokenizer_path) -> bool:
-    return str(moss_tokenizer_path) == TRUSTED_MOSS_TOKENIZER or trust_remote_code_enabled()
+    if str(moss_tokenizer_path) == TRUSTED_MOSS_TOKENIZER or trust_remote_code_enabled():
+        return True
+    try:
+        return Path(str(moss_tokenizer_path)).expanduser().is_dir()
+    except (OSError, ValueError):
+        return False
 
 
 class VieNeuTTSv3Turbo:
