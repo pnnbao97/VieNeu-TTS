@@ -74,7 +74,7 @@ dependencies = [
     "soundfile", # audio I/O
     "soxr", # lightweight resampling for voice cloning
     "kaldi-native-fbank>=1.20", # speaker-encoder fbank front-end (torch-free voice cloning)
-    "tokenizers>=0.20", # phoneme tokenizer (torch-free)
+    "tokenizers>=0.20,<1", # phoneme tokenizer (torch-free); 1.0 removed Tokenizer.encode
     "huggingface_hub", # fetch ONNX / config / tokenizer / voices
     "PyYAML", # gradio config.yaml
     "gradio>=5.49.1", # web UI (vieneu-web)
