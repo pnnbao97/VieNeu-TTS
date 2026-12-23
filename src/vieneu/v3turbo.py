@@ -72,6 +72,28 @@ def _check_max_ref_seconds(max_ref_seconds: float) -> float:
     return value
 
 
+def fade_in(wav: np.ndarray, sample_rate: int, fade_in_ms: float) -> np.ndarray:
+    """Raised-cosine fade-in over the first ``fade_in_ms`` ms of ``wav``.
+
+    Returns ``wav`` itself when ``fade_in_ms`` is 0 or the audio is empty, so the
+    default output is bit-identical. Otherwise returns a copy whose first sample
+    is 0 and whose gain rises smoothly to 1 at the end of the fade; audio shorter
+    than the fade is faded over its whole length. Negative or non-finite
+    ``fade_in_ms`` raises ``ValueError``.
+    """
+    fade_in_ms = float(fade_in_ms)
+    if not np.isfinite(fade_in_ms) or fade_in_ms < 0:
+        raise ValueError(f"fade_in_ms must be a non-negative finite number, got {fade_in_ms!r}")
+    n = int(round(sample_rate * fade_in_ms / 1000.0))
+    if fade_in_ms == 0 or n == 0 or len(wav) == 0:
+        return wav
+    n = min(n, len(wav))
+    out = np.array(wav, copy=True)
+    ramp = 0.5 - 0.5 * np.cos(np.linspace(0.0, np.pi, n, dtype=np.float64))
+    out[:n] = out[:n] * ramp.astype(out.dtype)
+    return out
+
+
 def _featured_rank(v: dict) -> Optional[int]:
     """``featured`` from a voices JSON entry as a positive int, else ``None``."""
     try:
@@ -667,6 +689,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
         math_mode: bool = False,
         max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS,
+        fade_in_ms: float = 0.0,
         **kwargs: Any,
     ) -> np.ndarray:
         """Synthesize ``text`` into one 48 kHz waveform.
@@ -711,6 +734,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         if content_guard is not None:
             all_wavs = [content_guard(wav, self.sample_rate, chunk)
                         for chunk, wav in zip(chunks, all_wavs)]
+        if fade_in_ms:
+            all_wavs = [fade_in(wav, self.sample_rate, fade_in_ms) for wav in all_wavs]
 
         # Im lặng theo loại ranh giới: ngắt đoạn > hết câu > ngắt trong câu.
         final_wav = join_audio_chunks(
@@ -740,6 +765,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
         math_mode: bool = False,
         max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS,
+        fade_in_ms: float = 0.0,
         **kwargs: Any,
     ) -> Generator[np.ndarray, None, None]:
         """Synthesize ``text`` and yield 48 kHz float32 audio as it is generated.
@@ -756,6 +782,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         """
         if content_guard is not None:
             raise ValueError("content_guard requires infer() or infer_batch(); streaming audio is already emitted")
+        fade_in(np.zeros(0, dtype=np.float32), self.sample_rate, fade_in_ms)   # validate early
         if math_mode:
             text = prepare_math_text(text)
         speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes,
@@ -784,6 +811,9 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
             for sub in subs:
                 if sub is None or len(sub) == 0:
                     continue
+                if first and fade_in_ms:
+                    # Only the first piece of a text chunk: later pieces continue it.
+                    sub = fade_in(sub, sr, fade_in_ms)
                 if first and last_out is not None:
                     # Khoảng nghỉ giữa hai text chunk = TỔNG theo loại ranh giới, cùng
                     # bảng với join_audio_chunks. Audio chunk trước đã phát đi nên không
@@ -879,6 +909,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
         math_mode: bool = False,
         max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS,
+        fade_in_ms: float = 0.0,
         **kwargs: Any,
     ) -> List[np.ndarray]:
         """Synthesize many texts, returning one waveform each (same order as ``texts``).
@@ -929,6 +960,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         if content_guard is not None:
             flat_wavs = [content_guard(wav, self.sample_rate, chunk)
                          for chunk, wav in zip(flat_chunks, flat_wavs)]
+        if fade_in_ms:
+            flat_wavs = [fade_in(wav, self.sample_rate, fade_in_ms) for wav in flat_wavs]
 
         # Gom wav về đúng text (thứ tự flat_wavs khớp flat_chunks/owner), rồi join từng text.
         grouped: List[List[np.ndarray]] = [[] for _ in texts]
