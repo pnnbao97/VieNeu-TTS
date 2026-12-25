@@ -629,6 +629,21 @@ The merged model speaks that one voice from its packed speaker embedding (no ref
 
 ---
 
+## 💖 10. Sponsors <a name="sponsors"></a>
+
+VieNeu-TTS is free and open source. Sponsorships pay for the GPU time to train new versions, and for maintaining the code and docs.
+Sponsor through **[GitHub Sponsors](https://github.com/sponsors/pnnbao97)**: pick a tier, monthly or one-time.
+
+### Gold
+<!-- Gold logos -->
+*Open, [become the first Gold sponsor](https://github.com/sponsors/pnnbao97).*
+
+### Bronze
+<!-- Bronze logos -->
+*Open, [become the first Bronze sponsor](https://github.com/sponsors/pnnbao97).*
+
+---
+
 ## 🌟 Star History
 
 <a href="https://www.star-history.com/?repos=pnnbao97%2Fvieneu-tts&type=date&legend=top-left">
