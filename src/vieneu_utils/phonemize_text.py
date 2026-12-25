@@ -11,6 +11,7 @@ import unicodedata
 from collections import OrderedDict
 from typing import Mapping, Optional
 from sea_g2p import SEAPipeline, G2P, Normalizer, punc_norm
+from vieneu_utils.en_codeswitch import merge_phoneme_dict, preprocess_en_codeswitch
 
 logger = logging.getLogger("Vieneu.Phonemizer")
 
@@ -83,14 +84,27 @@ class PuncNormalizer:
     ``{token: reading}``, matching whole tokens only, case-sensitive.
     """
 
-    def __init__(self, lang: str = "vi", overrides: Optional[Mapping[str, str]] = None) -> None:
+    def __init__(
+        self, lang: str = "vi", overrides: Optional[Mapping[str, str]] = None, en_codeswitch: bool = True
+    ) -> None:
         self._n = Normalizer(lang=lang, overrides=dict(overrides)) if overrides else Normalizer(lang=lang)
+        self._en_codeswitch = en_codeswitch and lang == "vi"
+        self._override_keys = (
+            frozenset(k for k in overrides if isinstance(k, str)) if overrides else frozenset()
+        )
+
+    def _pre(self, text):
+        if not self._en_codeswitch:
+            return text
+        if isinstance(text, list):
+            return [preprocess_en_codeswitch(t, skip_tokens=self._override_keys) for t in text]
+        return preprocess_en_codeswitch(text, skip_tokens=self._override_keys)
 
     def normalize(self, text, punc_norm: bool = True):
-        return self._n.normalize(text, punc_norm=punc_norm)
+        return self._n.normalize(self._pre(text), punc_norm=punc_norm)
 
     def normalize_batch(self, texts, punc_norm: bool = True):
-        return self._n.normalize_batch(texts, punc_norm=punc_norm)
+        return self._n.normalize_batch(self._pre(texts), punc_norm=punc_norm)
 
 
 # ---------------------------------------------------------------------------
@@ -147,7 +161,8 @@ def _get_normalizer(text_overrides: Optional[Mapping[str, str]] = None) -> PuncN
 @functools.lru_cache(maxsize=1024)
 def _phonemize_cached(text: str, punc_norm: bool = True) -> str:
     """Cached single-text phonemization (normalize + G2P), punc_norm bật mặc định."""
-    return _get_pipeline().run(text, punc_norm=punc_norm)
+    normalized = _get_normalizer().normalize(text, punc_norm=punc_norm)
+    return _g2p_with_overrides(normalized, _get_default_phoneme_dict())
 
 
 def phonemize_text(text: str) -> str:
@@ -163,10 +178,9 @@ def phonemize_text(text: str) -> str:
 # words matching a key (whole word, case-insensitive, NFC; keys are matched
 # against the NORMALIZED text) get the user's phonemes, every other span goes
 # through sea-g2p unchanged. <en>…</en> spans from the normalizer are left alone.
-def _compile_phoneme_dict(phoneme_dict: Optional[dict]):
-    """``{word: phonemes}`` -> ``(pattern, {normalized_key: phonemes})`` or ``None``."""
+def _compile_entries(raw_dict: Mapping[str, str]):
     entries = {}
-    for k, v in (phoneme_dict or {}).items():
+    for k, v in raw_dict.items():
         key = " ".join(unicodedata.normalize("NFC", k).lower().split())
         if key and v.strip():
             entries[key] = v.strip()
@@ -177,6 +191,29 @@ def _compile_phoneme_dict(phoneme_dict: Optional[dict]):
     # "word'word" is one token for sea-g2p, so "google" must not match in "Google's".
     pattern = rf"(<en>.*?</en>)|(?<!\w)(?<!\w['’])({alts})(?!['’]?\w)"
     return re.compile(pattern, re.IGNORECASE), entries
+
+
+_default_phoneme_dict_compiled = None
+
+
+def _get_default_phoneme_dict():
+    global _default_phoneme_dict_compiled
+    if _default_phoneme_dict_compiled is None:
+        _default_phoneme_dict_compiled = _compile_entries(merge_phoneme_dict())
+    return _default_phoneme_dict_compiled
+
+
+def _compile_phoneme_dict(phoneme_dict: Optional[dict]):
+    """``{word: phonemes}`` -> ``(pattern, {normalized_key: phonemes})`` or ``None``."""
+    if not phoneme_dict:
+        return None
+    has_user_entry = any(
+        " ".join(unicodedata.normalize("NFC", k).lower().split()) and v.strip()
+        for k, v in phoneme_dict.items()
+    )
+    if not has_user_entry:
+        return None
+    return _compile_entries(merge_phoneme_dict(phoneme_dict))
 
 
 def _g2p_with_overrides(text: str, compiled, punc_norm_: bool = False) -> str:
@@ -294,9 +331,10 @@ def phonemize_batch(
         # Full pipeline: normalize (punc_norm) then G2P (punc_norm)
         normalizer = _get_normalizer()
         texts = [normalizer.normalize(t) for t in texts]
-    if compiled is None:
+    active = compiled if compiled is not None else _get_default_phoneme_dict()
+    if active is None:
         return g2p.phonemize_batch(texts, punc_norm=True)
-    return [_g2p_with_overrides(t, compiled, punc_norm_=True) for t in texts]
+    return [_g2p_with_overrides(t, active, punc_norm_=True) for t in texts]
 
 
 def phonemize_with_dict(
@@ -317,6 +355,9 @@ def phonemize_with_dict(
         )[0]
     if skip_normalize:
         # punc_norm vẫn bật ở tầng G2P dù text đã normalize sẵn.
+        default_dict = _get_default_phoneme_dict()
+        if default_dict is not None:
+            return _g2p_with_overrides(text, default_dict, punc_norm_=True)
         return _get_g2p().phonemize_batch([text], punc_norm=True)[0]
     return _phonemize_cached(text)
 
