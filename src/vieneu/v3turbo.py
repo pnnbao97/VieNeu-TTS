@@ -26,6 +26,7 @@ from vieneu_utils.phonemize_text import (
     phonemize_text_with_emotions,
     normalize_to_chunks_v3_with_gaps,
 )
+from vieneu_utils.onnx import select_onnx_providers
 from vieneu_utils.core_utils import (
     join_audio_chunks,
     gaps_to_silence,
@@ -158,6 +159,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         threads: int = 0,   # ONNX/CPU intra-op threads; 0 = mặc định engine (~nhân vật lý, cap 8). Đặt số cụ thể để tinh chỉnh.
         max_batch_size: int = 32,   # GPU/PyTorch: trần số chunk gộp vào một forward (static batching). Batch thực = min(số_chunk, max_batch_size). Bỏ qua trên CPU/ONNX.
         max_streams: int = 16,   # GPU/PyTorch: số luồng `infer_stream` phục vụ đồng thời (continuous batching, một CUDA graph). Đo trên RTX 3060: 8 luồng chunk đầu ~135 ms, 16 ~200 ms, 32 ~260 ms. Bỏ qua trên CPU/ONNX.
+        onnx_providers: Optional[List[str]] = None,   # ONNX backend only; explicit list = no CPU fallback
         babble_retries: int = BABBLE_MAX_RETRIES,   # chunk <= 3 tiếng mà "nói thêm" (nhiều cụm âm hơn số tiếng) thì sinh lại tối đa N lần; 0 = tắt
         **kwargs: Any,
     ):
@@ -179,11 +181,18 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         else:
             dev_type = "cuda" if "cuda" in str(device).lower() else str(device).lower()
         use_onnx = backend == "onnx" or (backend == "auto" and dev_type == "cpu")
+        if onnx_providers is not None and not use_onnx:
+            logger.warning("onnx_providers is ignored on the PyTorch backend.")
 
         if use_onnx:
             # Torch-free CPU engine. Reads its ONNX graphs from `onnx_subfolder` in the
             # model repo (uploaded separately).
+            import onnxruntime as ort
             from ._v3_turbo_engine.onnx_runtime_lite import OnnxV3LiteEngine
+            selected_providers = select_onnx_providers(
+                ort.get_available_providers(), device=dev_type,
+                requested_providers=onnx_providers,
+            )
             logger.info(f"⏳ Loading VieNeu-TTS v3 Turbo (ONNX/CPU) from: {backbone_repo}/{onnx_subfolder} ...")
             self.engine = OnnxV3LiteEngine(
                 checkpoint_path=backbone_repo,
@@ -191,6 +200,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
                 onnx_dir=onnx_dir,
                 onnx_subfolder=onnx_subfolder,
                 threads=threads,
+                providers=selected_providers,
             )
             self.backend = "onnx"
         else:
