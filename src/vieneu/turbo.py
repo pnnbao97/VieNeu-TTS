@@ -16,7 +16,15 @@ logger = logging.getLogger("Vieneu.Turbo")
 
 
 class BaseTurboVieNeuTTS(BaseVieneuTTS):
-    """Internal base class for Turbo TTS variants to share ONNX and prompt logic."""
+    """Internal base class for Turbo TTS variants to share ONNX and prompt logic.
+
+    ``onnx_providers``: explicit ONNX Runtime provider chain for the
+    decoder/encoder sessions, used verbatim with no automatic CPU
+    fallback. ``None`` (default) selects providers from ``device``
+    (e.g. ``device="mps"`` maps to CoreML when installed); pass
+    ``onnx_providers=["CPUExecutionProvider"]`` to opt out of
+    CoreML/DirectML if an op is unsupported there.
+    """
 
     def __init__(self, codec_repo=None, codec_device="cpu", onnx_providers=None):
         super().__init__(codec_repo=codec_repo, codec_device=codec_device)

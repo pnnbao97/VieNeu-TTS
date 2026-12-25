@@ -14,6 +14,7 @@ _PREFERENCES = {
     "tensorrt": ["TensorrtExecutionProvider", "CUDAExecutionProvider"],
     "trt": ["TensorrtExecutionProvider", "CUDAExecutionProvider"],
     "rocm": ["ROCMExecutionProvider", "MIGraphXExecutionProvider"],
+    "migraphx": ["MIGraphXExecutionProvider", "ROCMExecutionProvider"],
     "amd": ["MIGraphXExecutionProvider", "ROCMExecutionProvider"],
     "xpu": ["OpenVINOExecutionProvider"],
     "openvino": ["OpenVINOExecutionProvider"],
@@ -22,6 +23,7 @@ _PREFERENCES = {
     "dml": ["DmlExecutionProvider"],
     "directml": ["DmlExecutionProvider"],
     "cpu": ["CPUExecutionProvider"],
+    "auto": ["CPUExecutionProvider"],
 }
 
 
@@ -37,14 +39,20 @@ def select_onnx_providers(
     not installed fails early with a clear error instead of silently
     degrading. Without an override, providers are picked from ``device``
     among those actually installed, keeping CPU as fallback when present.
-    Note: ``device="mps"`` now maps to CoreML when installed (previously
-    CPU-only), so a CoreML-unsupported op can hard-fail; pass
-    ``requested_providers=["CPUExecutionProvider"]`` to opt out.
+    Note: ``device="mps"``/``"coreml"`` now map to CoreML when installed
+    (previously CPU-only), and ``device="dml"``/``"directml"`` map to
+    DirectML, so an op unsupported by CoreML/DirectML can hard-fail; pass
+    ``onnx_providers=["CPUExecutionProvider"]`` to the public engine API
+    to opt out.
     """
     available = list(available_providers)
     available_set = set(available)
 
     if requested_providers is not None:
+        if isinstance(requested_providers, (str, bytes)):
+            raise TypeError(
+                "onnx_providers must be a sequence of provider names, not a string"
+            )
         requested = list(requested_providers)
         if not requested:
             raise ValueError("onnx_providers must contain at least one provider")
@@ -52,12 +60,26 @@ def select_onnx_providers(
         if missing:
             raise ValueError(
                 "Requested ONNX Runtime provider(s) are unavailable: "
-                f"{', '.join(missing)}. Available providers: {', '.join(available)}"
+                f"{', '.join(map(str, missing))}. "
+                f"Available providers: {', '.join(map(str, available))}"
             )
         return requested
 
-    device_name = str(device or "cpu").lower().split(":", 1)[0]
-    selected = [p for p in _PREFERENCES.get(device_name, []) if p in available_set]
+    device_name = str(device or "cpu").strip().lower().split(":", 1)[0].strip()
+    if device_name not in _PREFERENCES:
+        if not available:
+            raise RuntimeError("ONNX Runtime reported no available execution providers")
+        fallback = (
+            "CPUExecutionProvider"
+            if "CPUExecutionProvider" in available_set
+            else available[0]
+        )
+        logger.warning(
+            "No preferred ONNX Runtime provider for device '%s'; falling back to %s",
+            device, fallback,
+        )
+        return [fallback]
+    selected = [p for p in _PREFERENCES[device_name] if p in available_set]
     if "CPUExecutionProvider" in available_set and "CPUExecutionProvider" not in selected:
         selected.append("CPUExecutionProvider")
     if selected:

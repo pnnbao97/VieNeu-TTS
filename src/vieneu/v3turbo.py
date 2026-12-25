@@ -179,8 +179,19 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
             except Exception:
                 dev_type = "cpu"
         else:
-            dev_type = "cuda" if "cuda" in str(device).lower() else str(device).lower()
-        use_onnx = backend == "onnx" or (backend == "auto" and dev_type == "cpu")
+            dev_type = "cuda" if "cuda" in str(device).lower() else str(device).strip().lower()
+        # Aliases that only exist as ONNX execution providers: with
+        # backend="auto" they must select the ONNX engine, not PyTorch
+        # (torch has no "coreml"/"directml"/... device).
+        onnx_only_devices = {
+            "coreml", "directml", "dml", "openvino",
+            "migraphx", "rocm", "amd", "tensorrt", "trt",
+        }
+        backend_name = str(backend).strip().lower()
+        use_onnx = backend_name == "onnx" or (
+            backend_name == "auto"
+            and (dev_type == "cpu" or dev_type in onnx_only_devices)
+        )
         if onnx_providers is not None and not use_onnx:
             logger.warning("onnx_providers is ignored on the PyTorch backend.")
 
@@ -193,7 +204,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
                 ort.get_available_providers(), device=dev_type,
                 requested_providers=onnx_providers,
             )
-            logger.info(f"⏳ Loading VieNeu-TTS v3 Turbo (ONNX/CPU) from: {backbone_repo}/{onnx_subfolder} ...")
+            logger.info(f"⏳ Loading VieNeu-TTS v3 Turbo (ONNX, providers={selected_providers}) from: {backbone_repo}/{onnx_subfolder} ...")
             self.engine = OnnxV3LiteEngine(
                 checkpoint_path=backbone_repo,
                 onnx_repo=onnx_repo,
