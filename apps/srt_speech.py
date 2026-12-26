@@ -27,6 +27,15 @@ import soundfile as sf
 _TIME = re.compile(r"(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})")
 _TAG = re.compile(r"<[^>]+>|\{[^}]+\}")
 
+# Input limits. A feature film's subtitles are ~2 h and ~2,000 cues, so these
+# leave plenty of room while keeping the output buffer bounded
+# (3 h of float32 mono at 48 kHz is ~2 GB).
+MAX_SRT_BYTES = 2 * 1024 * 1024
+MAX_SRT_CUES = 5000
+MAX_TIMELINE_SECONDS = 3 * 60 * 60
+_OUT_DIR = os.path.join(tempfile.gettempdir(), "vieneu_srt")
+_OUT_MAX_AGE_S = 60 * 60
+
 
 @dataclass
 class Cue:
@@ -38,6 +47,8 @@ class Cue:
 
 def _ms(m: re.Match) -> int:
     h, mi, s, frac = m.groups()
+    if int(mi) >= 60 or int(s) >= 60:
+        raise ValueError(f"Mốc thời gian không hợp lệ: {m.group(0)}")
     frac = (frac + "000")[:3]
     return ((int(h) * 60 + int(mi)) * 60 + int(s)) * 1000 + int(frac)
 
@@ -98,14 +109,24 @@ def lay_on_timeline(clips: list[np.ndarray], cues: list[Cue], sr: int) -> tuple[
         starts.append(at)
         cursor = at + len(w)
     total = max((s + len(w) for s, w in zip(starts, clips)), default=0)
+    _check_length(total, sr)
     out = np.zeros(total + sr // 2, dtype=np.float32)
     for s, w in zip(starts, clips):
         out[s:s + len(w)] += w
     return out, pushed, max_shift
 
 
+def _check_length(samples: int, sr: int) -> None:
+    if samples > MAX_TIMELINE_SECONDS * sr:
+        raise ValueError(
+            f"Audio dài {samples / sr / 3600:.1f} giờ, vượt giới hạn "
+            f"{MAX_TIMELINE_SECONDS // 3600} giờ."
+        )
+
+
 def concatenate(clips: list[np.ndarray], sr: int, gap_s: float = 0.5) -> np.ndarray:
     gap = np.zeros(int(gap_s * sr), dtype=np.float32)
+    _check_length(sum(len(w) for w in clips) + len(gap) * max(len(clips) - 1, 0), sr)
     parts: list[np.ndarray] = []
     for i, w in enumerate(clips):
         if i:
@@ -114,13 +135,29 @@ def concatenate(clips: list[np.ndarray], sr: int, gap_s: float = 0.5) -> np.ndar
     return np.concatenate(parts) if parts else np.zeros(sr, dtype=np.float32)
 
 
+def _cleanup_old_outputs() -> None:
+    """Remove our own outputs older than an hour. Gradio serves its own copy of
+    a returned file, so ours is only needed briefly."""
+    os.makedirs(_OUT_DIR, exist_ok=True)
+    cutoff = time.time() - _OUT_MAX_AGE_S
+    for name in os.listdir(_OUT_DIR):
+        path = os.path.join(_OUT_DIR, name)
+        try:
+            if os.path.isfile(path) and os.path.getmtime(path) < cutoff:
+                os.unlink(path)
+        except OSError:
+            pass
+
+
 def write_audio(track: np.ndarray, sr: int, fmt: str) -> tuple[str, str]:
     """Write to a temp file; MP3 when libsndfile can, else WAV. Returns (path, note)."""
-    peak = float(np.abs(track).max()) if track.size else 0.0
+    # min/max instead of np.abs(track).max(): no second full-size copy.
+    peak = max(-float(track.min()), float(track.max())) if track.size else 0.0
     if peak > 0.98:
         track = track * (0.98 / peak)
+    _cleanup_old_outputs()
     if fmt.lower() == "mp3" and "MP3" in sf.available_formats():
-        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".mp3")
+        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".mp3", dir=_OUT_DIR)
         tmp.close()
         try:
             sf.write(tmp.name, track, sr, format="MP3")
@@ -130,7 +167,7 @@ def write_audio(track: np.ndarray, sr: int, fmt: str) -> tuple[str, str]:
             os.unlink(tmp.name)
     else:
         note = " (MP3 không khả dụng trên máy này; đã xuất WAV)" if fmt.lower() == "mp3" else ""
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".wav")
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".wav", dir=_OUT_DIR)
     tmp.close()
     sf.write(tmp.name, track, sr)
     return tmp.name, note
@@ -157,11 +194,25 @@ def srt_to_speech(
         yield None, "⚠️ Hãy tải lên file .srt."
         return
     try:
-        raw = open(srt_path, "r", encoding="utf-8-sig", errors="replace").read()
+        if os.path.getsize(srt_path) > MAX_SRT_BYTES:
+            yield None, f"❌ File quá lớn (tối đa {MAX_SRT_BYTES // (1024 * 1024)} MB)."
+            return
+        with open(srt_path, "r", encoding="utf-8-sig", errors="replace") as f:
+            raw = f.read()
     except Exception as e:  # noqa: BLE001
         yield None, f"❌ Không đọc được file: {e}"
         return
-    cues = parse_srt(raw)
+    try:
+        cues = parse_srt(raw)
+    except ValueError as e:
+        yield None, f"❌ {e}"
+        return
+    if len(cues) > MAX_SRT_CUES:
+        yield None, f"❌ File có {len(cues)} câu thoại, vượt giới hạn {MAX_SRT_CUES} câu."
+        return
+    if keep_timing and cues and cues[-1].start_ms > MAX_TIMELINE_SECONDS * 1000:
+        yield None, f"❌ Mốc thời gian vượt giới hạn {MAX_TIMELINE_SECONDS // 3600} giờ."
+        return
     if not cues:
         yield None, "❌ File không có câu thoại nào (định dạng .srt: số thứ tự, mốc thời gian, lời)."
         return
@@ -202,15 +253,19 @@ def srt_to_speech(
         if bi < len(batches):
             yield None, f"🔊 Xong {done}/{n} câu ({time.time() - t0:.0f}s). Đang xử lý {unit} {bi + 1}/{len(batches)}..."
 
-    if keep_timing:
-        track, pushed, max_shift = lay_on_timeline(clips, cues, sr)
-        timing_note = (
-            f" {pushed} câu phải lùi lại (tối đa {max_shift:.1f}s) vì giọng đọc dài hơn khung thời gian."
-            if pushed else " Mọi câu đều khớp mốc thời gian."
-        )
-    else:
-        track = concatenate(clips, sr)
-        timing_note = " Các câu nối tiếp nhau, cách 0,5 giây."
+    try:
+        if keep_timing:
+            track, pushed, max_shift = lay_on_timeline(clips, cues, sr)
+            timing_note = (
+                f" {pushed} câu phải lùi lại (tối đa {max_shift:.1f}s) vì giọng đọc dài hơn khung thời gian."
+                if pushed else " Mọi câu đều khớp mốc thời gian."
+            )
+        else:
+            track = concatenate(clips, sr)
+            timing_note = " Các câu nối tiếp nhau, cách 0,5 giây."
+    except ValueError as e:
+        yield None, f"❌ {e}"
+        return
     path, note = write_audio(track, sr, fmt)
     dur = len(track) / sr
     yield path, (
