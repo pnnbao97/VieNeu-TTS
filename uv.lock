@@ -4490,7 +4490,7 @@ wheels = [
 
 [[package]]
 name = "vieneu"
-version = "3.9.0"
+version = "3.9.1"
 source = { editable = "." }
 dependencies = [
     { name = "gradio" },
@@ -4588,7 +4588,7 @@ requires-dist = [
     { name = "sea-g2p", specifier = ">=0.13.0" },
     { name = "soundfile" },
     { name = "soxr" },
-    { name = "tokenizers", specifier = ">=0.20" },
+    { name = "tokenizers", specifier = ">=0.20,<1" },
     { name = "torch", marker = "sys_platform == 'darwin' and extra == 'cuda'", specifier = "==2.8.0", index = "https://pypi.org/simple" },
     { name = "torch", marker = "sys_platform == 'darwin' and extra == 'finetune'", index = "https://pypi.org/simple" },
     { name = "torch", marker = "sys_platform == 'darwin' and extra == 'legacy'", index = "https://pypi.org/simple" },
