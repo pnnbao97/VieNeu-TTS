@@ -20,6 +20,8 @@
 >
 > Vì khả năng clone quá mạnh và nguy cơ bị lạm dụng, **v4 là bản độc quyền, không mã nguồn mở**. v4 chỉ có qua **[VieNeu API](https://docs.vieneu.io/vi/) / [vieneu.io](https://www.vieneu.io)**.
 >
+> **Thử ngay, không cần tài khoản:** `POST https://api.vieneu.io/api/v1/free/audio/speech` trả về tệp mp3, xem [Thử v4 ngay](#try-v4).
+>
 > **Dùng v4 trong code hoặc qua trợ lý AI:** tài liệu API ở **[docs.vieneu.io](https://docs.vieneu.io/vi/)** — base URL `https://api.vieneu.io/api/v1`, `POST /v1/audio/speech` tương thích OpenAI. Bản cho máy đọc: [llms.txt](https://docs.vieneu.io/llms.txt), [OpenAPI](https://docs.vieneu.io/openapi.json). Không cần code: máy chủ MCP `https://api.vieneu.io/mcp` dùng được trong Claude, ChatGPT, Cursor ([hướng dẫn](https://docs.vieneu.io/vi/docs/integrations/mcp)).
 >
 > **VieNeu-TTS v3 Turbo vẫn là bản mã nguồn mở mới nhất trong repo này.** Các bản mở tiếp theo, kể cả v3.x, cũng sẽ được phát hành ở đây.
@@ -628,6 +630,32 @@ Model merge đọc bằng đúng giọng đó từ speaker embedding đã đóng
   howpublished = {\url{https://huggingface.co/pnnbao-ump/VieNeu-TTS}}
 }
 ```
+
+---
+
+## ☁️ API v4: thử ngay không cần cài <a name="try-v4"></a>
+
+Cần audio tiếng Việt ngay? API v4 đọc văn bản ngắn mà **không cần tài khoản, không cần API key**:
+
+```bash
+curl https://api.vieneu.io/api/v1/free/audio/speech \
+  -H "Content-Type: application/json" \
+  --fail-with-body --output speech.mp3 --data-binary @- <<'JSON'
+{ "input": "Xin chào, đây là VieNeu.", "voice": "duyen-ha-my" }
+JSON
+```
+
+Có hạn mức miễn phí nhỏ mỗi ngày; văn bản được gửi lên máy chủ của VieNeu. Danh sách giọng, hạn mức và cách làm khi hết lượt: [API miễn phí, không cần tài khoản](https://docs.vieneu.io/docs/cloud-api/free-no-account).
+
+**Chọn v4 qua API hay v3 Turbo chạy trên máy?**
+
+| | v4 (API) | v3 Turbo (repo này) |
+|---|---|---|
+| Hợp khi | cần kết quả nhanh, không muốn cài, cần clone giọng giống nhất (clone trong Studio web) | chạy offline, văn bản riêng tư, không giới hạn lượt, fine-tune |
+| Cài đặt | không cần | gói Python và tải model về |
+| Văn bản của bạn | gửi tới máy chủ VieNeu | ở lại trên máy bạn |
+| Chi phí | có phần miễn phí, sau đó theo [gói trả phí](https://www.vieneu.io/#/billing) | miễn phí, chạy trên phần cứng của bạn |
+| Giấy phép | độc quyền | mã nguồn mở |
 
 ---
 

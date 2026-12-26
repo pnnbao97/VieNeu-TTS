@@ -20,6 +20,8 @@
 >
 > Due to the strength of its voice-cloning capabilities and the potential for misuse, **v4 is proprietary and will not be open-sourced**. It is available exclusively through the **[VieNeu API](https://docs.vieneu.io) / [vieneu.io](https://www.vieneu.io)**.
 >
+> **Try it right now, no account needed:** `POST https://api.vieneu.io/api/v1/free/audio/speech` returns an mp3 — see [Try v4 now](#try-v4).
+>
 > **Using v4 from code or an AI agent:** API docs at **[docs.vieneu.io](https://docs.vieneu.io)** — base URL `https://api.vieneu.io/api/v1`, OpenAI-compatible `POST /v1/audio/speech`. Machine-readable: [llms.txt](https://docs.vieneu.io/llms.txt), [OpenAPI spec](https://docs.vieneu.io/openapi.json). No code: the hosted MCP server `https://api.vieneu.io/mcp` works in Claude, ChatGPT and Cursor ([guide](https://docs.vieneu.io/docs/integrations/mcp)).
 >
 > **VieNeu-TTS v3 Turbo remains the latest open-source version available in this repository.** Future open-source releases, including potential v3.x updates, may also be published here.
@@ -641,6 +643,32 @@ Sponsor through **[GitHub Sponsors](https://github.com/sponsors/pnnbao97)**: pic
 ### Bronze
 <!-- Bronze logos -->
 *Open, [become the first Bronze sponsor](https://github.com/sponsors/pnnbao97).*
+
+---
+
+## ☁️ Hosted v4 API: try it without installing <a name="try-v4"></a>
+
+Need Vietnamese audio right away? The hosted v4 API reads short texts with **no account and no API key**:
+
+```bash
+curl https://api.vieneu.io/api/v1/free/audio/speech \
+  -H "Content-Type: application/json" \
+  --fail-with-body --output speech.mp3 --data-binary @- <<'JSON'
+{ "input": "Xin chào, đây là VieNeu.", "voice": "duyen-ha-my" }
+JSON
+```
+
+There is a small daily free quota; your text is sent to VieNeu's servers. Voices, limits and what to do when the quota runs out: [Free API, no account needed](https://docs.vieneu.io/docs/cloud-api/free-no-account).
+
+**Hosted v4 or local v3 Turbo?**
+
+| | v4 (hosted API) | v3 Turbo (this repository) |
+|---|---|---|
+| Choose it for | a quick result, no setup, the closest voice cloning (cloned in the web Studio) | offline use, private text, no usage limits, fine-tuning |
+| Setup | none | Python package and a model download |
+| Your text | is sent to VieNeu's servers | stays on your machine |
+| Cost | free quota, then [paid plans](https://www.vieneu.io/#/billing) | free, on your hardware |
+| License | proprietary | open source |
 
 ---
 

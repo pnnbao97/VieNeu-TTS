@@ -5,6 +5,18 @@
 [![Hugging Face v3 Turbo](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-v3%20Turbo-red)](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo)
 [![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)](https://opensource.org/licenses/Apache-2.0)
 
+> **Want audio without installing anything?** The hosted v4 API reads short texts with no account and no API key (small daily quota, text is sent to VieNeu's servers):
+>
+> ```bash
+> curl https://api.vieneu.io/api/v1/free/audio/speech \
+>   -H "Content-Type: application/json" \
+>   --fail-with-body --output speech.mp3 --data-binary @- <<'JSON'
+> { "input": "Xin chào, đây là VieNeu.", "voice": "duyen-ha-my" }
+> JSON
+> ```
+>
+> Voices, limits and what to do when the quota runs out: [Free API, no account needed](https://docs.vieneu.io/docs/cloud-api/free-no-account).
+
 > **Looking for VieNeu-TTS v4?** v4 is not in this package. It is a hosted API: docs at [docs.vieneu.io](https://docs.vieneu.io) ([llms.txt](https://docs.vieneu.io/llms.txt), [OpenAPI](https://docs.vieneu.io/openapi.json)), base URL `https://api.vieneu.io/api/v1`, OpenAI-compatible `POST /v1/audio/speech`.
 
 ## ✨ Key Features
