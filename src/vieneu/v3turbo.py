@@ -7,10 +7,11 @@ VieNeu-TTS v3 Turbo backend (PyTorch).
     wav = tts.infer("Xin chào", voice="Xuân Vĩnh")     # preset voice
     tts.save(wav, "out.wav")
 
-``style`` is DEPRECATED on v3 Turbo: the speaking style is already implied by the
-reference voice (speaker embedding + reference codes), so generation is always the
-natural style. The argument is still accepted everywhere for backward compatibility,
-but it is ignored.
+``style`` is DEPRECATED on v3 Turbo: the argument is still accepted everywhere for
+backward compatibility, but it is ignored. The speaking manner mostly follows the
+reference voice. To additionally select one of the checkpoint's trained reading
+styles, pass ``reading_style=`` (see ``capabilities()``); v3 Turbo has no emotion
+control.
 """
 import logging
 import threading
@@ -20,6 +21,7 @@ from typing import Any, Callable, Dict, Generator, List, Optional, Tuple, Union
 import numpy as np
 
 from .base import BaseVieneuTTS
+from ._v3_turbo_engine.reading_style import resolve_reading_style
 from ._v3_turbo_engine.rep_history import DEFAULT_REP_WINDOW
 from vieneu_utils.phonemize_text import (
     prepare_math_text,
@@ -57,6 +59,42 @@ def _phonemize(text: str, phoneme_dict: Optional[dict]) -> str:
 
 logger = logging.getLogger("Vieneu.V3Turbo")
 
+# Reference clips longer than this are trimmed before enrollment (engine default).
+DEFAULT_MAX_REF_SECONDS = 8.0
+
+
+def _check_max_ref_seconds(max_ref_seconds: float) -> float:
+    """Return ``max_ref_seconds`` as a float; raise ``ValueError`` unless it is > 0."""
+    try:
+        value = float(max_ref_seconds)
+    except (TypeError, ValueError):
+        raise ValueError(f"max_ref_seconds must be a positive number, got {max_ref_seconds!r}") from None
+    if not value > 0 or value == float("inf"):
+        raise ValueError(f"max_ref_seconds must be a positive finite number, got {max_ref_seconds!r}")
+    return value
+
+
+def fade_in(wav: np.ndarray, sample_rate: int, fade_in_ms: float) -> np.ndarray:
+    """Raised-cosine fade-in over the first ``fade_in_ms`` ms of ``wav``.
+
+    Returns ``wav`` itself when ``fade_in_ms`` is 0 or the audio is empty, so the
+    default output is bit-identical. Otherwise returns a copy whose first sample
+    is 0 and whose gain rises smoothly to 1 at the end of the fade; audio shorter
+    than the fade is faded over its whole length. Negative or non-finite
+    ``fade_in_ms`` raises ``ValueError``.
+    """
+    fade_in_ms = float(fade_in_ms)
+    if not np.isfinite(fade_in_ms) or fade_in_ms < 0:
+        raise ValueError(f"fade_in_ms must be a non-negative finite number, got {fade_in_ms!r}")
+    n = int(round(sample_rate * fade_in_ms / 1000.0))
+    if fade_in_ms == 0 or n == 0 or len(wav) == 0:
+        return wav
+    n = min(n, len(wav))
+    out = np.array(wav, copy=True)
+    ramp = 0.5 - 0.5 * np.cos(np.linspace(0.0, np.pi, n, dtype=np.float64))
+    out[:n] = out[:n] * ramp.astype(out.dtype)
+    return out
+
 
 def _featured_rank(v: dict) -> Optional[int]:
     """``featured`` from a voices JSON entry as a positive int, else ``None``."""
@@ -82,6 +120,12 @@ def voice_label(name: str, v: dict) -> str:
 
 class V3TurboVieNeuTTS(BaseVieneuTTS):
     """VieNeu-TTS v3 Turbo (PyTorch)."""
+
+    # The legacy `style` argument is deprecated and ignored; `default_style` is
+    # kept only as voice metadata / for backward-compatible call signatures.
+    # Trained style tokens are selected with `reading_style`.
+    default_style = "tu_nhien"
+    _warned_ignored = False
 
     @staticmethod
     def _preclean_reference_audio(
@@ -155,6 +199,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         onnx_dir: Optional[str] = None,
         precision: str = "fp32",   # ONNX/CPU backbone: "fp32" (mặc định, chất-lượng-tối-đa) | "int8" (nhanh ~3x/frame, nhỏ 4x; cần CPU hỗ trợ VNNI để không bị méo)
         onnx_subfolder: Optional[str] = None,   # override thủ công subfolder; None → suy từ `precision`
+        codec_dir: Optional[str] = None,   # ONNX/CPU: thư mục codec MOSS ONNX local; None → tải từ Hub. Bỏ qua trên PyTorch (dùng `moss_tokenizer`).
         threads: int = 0,   # ONNX/CPU intra-op threads; 0 = mặc định engine (~nhân vật lý, cap 8). Đặt số cụ thể để tinh chỉnh.
         max_batch_size: int = 32,   # GPU/PyTorch: trần số chunk gộp vào một forward (static batching). Batch thực = min(số_chunk, max_batch_size). Bỏ qua trên CPU/ONNX.
         max_streams: int = 16,   # GPU/PyTorch: số luồng `infer_stream` phục vụ đồng thời (continuous batching, một CUDA graph). Đo trên RTX 3060: 8 luồng chunk đầu ~135 ms, 16 ~200 ms, 32 ~260 ms. Bỏ qua trên CPU/ONNX.
@@ -190,6 +235,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
                 onnx_repo=onnx_repo,
                 onnx_dir=onnx_dir,
                 onnx_subfolder=onnx_subfolder,
+                codec_dir=codec_dir,
                 threads=threads,
             )
             self.backend = "onnx"
@@ -207,10 +253,6 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         self.engine.babble_retries = self.babble_retries   # guard chạy ở tầng engine
         logger.info(f"✅ VieNeu-TTS v3 Turbo ready (backend={self.backend})")
 
-        # Style is deprecated on v3 Turbo: it is implied by the reference (speaker
-        # embedding + ref codes), so every generation uses the natural style. Kept
-        # only as voice metadata / for backward-compatible call signatures.
-        self.default_style = "tu_nhien"
         self._preset_voices: dict = {}
         # Old names that still resolve to a (renamed) preset, e.g. "Minh Quân Pro" →
         # "Hải Đăng". Filled from the voices JSON ("aliases" per entry) so
@@ -239,6 +281,43 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         self.max_streams = max(1, int(max_streams))
         self._stream_sched = None
         self._stream_lock = threading.Lock()
+
+    # ── Expressiveness: what the loaded checkpoint can be asked for ─────────────
+    def _style_labels(self) -> dict:
+        labels = getattr(self.engine, "style_labels", None)          # ONNX
+        if labels is None:                                           # PyTorch
+            labels = getattr(getattr(self.engine, "config", None), "style_labels", None)
+        return dict(labels or {})
+
+    def capabilities(self) -> Dict[str, Any]:
+        """Expressive controls of the loaded checkpoint.
+
+        ``reading_styles``: names accepted by ``reading_style=``, from the model
+        config. ``non_verbal_cues``: inline tags understood in the text.
+        ``emotion_control``: always ``False``; v3 Turbo has no input that selects
+        an emotion such as happy or sad.
+        """
+        labels = self._style_labels()
+        return {
+            "reading_styles": sorted(labels, key=labels.get),
+            "non_verbal_cues": ["[cười]", "[thở dài]", "[hắng giọng]"],
+            "emotion_control": False,
+        }
+
+    def _style_request(self, style: Any, reading_style: Optional[str], extra: dict) -> dict:
+        """Engine kwargs for ``reading_style`` (empty when unset), warning once
+        about arguments that have no effect."""
+        ignored = []
+        if style not in (None, self.default_style):
+            ignored.append("style (use reading_style=)")
+        if extra.get("emotion") is not None:
+            ignored.append("emotion (v3 Turbo has no emotion control)")
+        if ignored and not self._warned_ignored:
+            self._warned_ignored = True
+            logger.warning("v3 Turbo ignores: %s. See capabilities().", ", ".join(ignored))
+        if reading_style is None:
+            return {}
+        return {"style_token_id": resolve_reading_style(reading_style, self._style_labels())}
 
     # ── Preset voices (speaker embedding + reference codes) ─────────────────────
     def _load_v3_voices(self) -> None:
@@ -346,9 +425,16 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
 
     REF_CACHE_MAX = 32   # distinct clips kept (LRU); each entry is a few hundred KB
 
-    def _enroll_reference(self, ref_audio: Union[str, Path], denoise: bool, use_ref_codes: bool
+    def _enroll_reference(self, ref_audio: Union[str, Path], denoise: bool, use_ref_codes: bool,
+                          max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS,
                           ) -> Tuple[np.ndarray, Optional[np.ndarray]]:
-        """Trim → engine.prepare_reference, memoised on the clip's content."""
+        """Trim → engine.prepare_reference, memoised on the clip's content.
+
+        ``max_ref_seconds`` caps how much of the clip is enrolled; it is part of
+        the cache key, so the same clip enrolled with different limits is kept
+        as separate entries.
+        """
+        max_ref_seconds = _check_max_ref_seconds(max_ref_seconds)
         import hashlib
         import os
         key = None
@@ -356,7 +442,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
             # blake2b: fast content fingerprint (not a security boundary, but keeps
             # the weak-hash linter quiet); 16-byte digest is plenty for a cache key.
             digest = hashlib.blake2b(Path(ref_audio).read_bytes(), digest_size=16).hexdigest()
-            key = (digest, bool(denoise), bool(use_ref_codes))
+            key = (digest, bool(denoise), bool(use_ref_codes), max_ref_seconds)
         except OSError:
             pass   # unreadable path: let the engine raise its own error below
         if key is not None and key in self._ref_cache:
@@ -364,7 +450,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
             return self._ref_cache[key]
         clean_ref = self._preclean_reference_audio(ref_audio)
         try:
-            out = self.engine.prepare_reference(str(clean_ref), denoise=denoise, use_ref_codes=use_ref_codes)
+            out = self.engine.prepare_reference(str(clean_ref), denoise=denoise, use_ref_codes=use_ref_codes,
+                                                max_seconds=max_ref_seconds)
         finally:
             if clean_ref and Path(clean_ref).resolve() != Path(ref_audio).resolve():
                 try:
@@ -377,10 +464,15 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
                 self._ref_cache.popitem(last=False)
         return out
 
-    def encode_reference(self, ref_audio: Union[str, Path], denoise: bool = True) -> Tuple[np.ndarray, np.ndarray]:
+    def encode_reference(self, ref_audio: Union[str, Path], denoise: bool = True, *,
+                         max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS) -> Tuple[np.ndarray, np.ndarray]:
         """Enroll a voice from a wav → ``(speaker_emb, ref_codes)``.
+
+        ``max_ref_seconds``: only the first ``max_ref_seconds`` of the clip are
+        enrolled (default 8 s). Must be > 0.
         """
-        return self._enroll_reference(ref_audio, denoise=denoise, use_ref_codes=True)
+        return self._enroll_reference(ref_audio, denoise=denoise, use_ref_codes=True,
+                                      max_ref_seconds=max_ref_seconds)
 
     def denoise(self, ref_audio: Union[str, Path], out_path: Optional[Union[str, Path]] = None,
                 max_seconds: Optional[float] = None) -> Tuple[np.ndarray, int]:
@@ -480,13 +572,16 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         logger.info(f"💾 Saved {len(presets)} voices → {path}")
         return str(path)
 
-    def _resolve_ref(self, voice, ref_audio, denoise, use_ref_codes) -> Tuple[np.ndarray, Optional[np.ndarray]]:
+    def _resolve_ref(self, voice, ref_audio, denoise, use_ref_codes,
+                     max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS) -> Tuple[np.ndarray, Optional[np.ndarray]]:
         """Resolve the requested voice to ``(speaker_emb, ref_codes)``.
 
         Precedence: cloned ``ref_audio`` → preset ``voice`` (name or dict) → default preset.
         """
+        max_ref_seconds = _check_max_ref_seconds(max_ref_seconds)
         if ref_audio is not None:
-            return self._enroll_reference(ref_audio, denoise=denoise, use_ref_codes=use_ref_codes)
+            return self._enroll_reference(ref_audio, denoise=denoise, use_ref_codes=use_ref_codes,
+                                          max_ref_seconds=max_ref_seconds)
         preset = None
         if isinstance(voice, str):
             name = self.resolve_voice_name(voice)
@@ -582,11 +677,14 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         if engine is None and self._fused_available():
             engine = self._get_batch_engine()
         phs = [_phonemize(c, phoneme_dict) for c in chunks]
+        # `style_token_id` (from reading_style) is per request, not a sampling knob.
+        style_kw = {k: v for k, v in sampling.items() if k == "style_token_id"}
+        sampling = {k: v for k, v in sampling.items() if k not in style_kw}
 
         def _one(ph: str) -> np.ndarray:
             return self.engine.infer(
                 phonemes=ph, speaker_emb=speaker_emb, ref_codes=ref_codes,
-                use_ref_codes=use_ref_codes,
+                use_ref_codes=use_ref_codes, **style_kw,
                 **_cap_frames(sampling, max_expected_frames(ph)),
             )
 
@@ -601,7 +699,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
             reqs = [{
                 "phonemes": phs[j],
                 "speaker_emb": speaker_emb, "ref_codes": ref_codes,
-                "use_ref_codes": use_ref_codes,
+                "use_ref_codes": use_ref_codes, **style_kw,
             } for j in idxs]
             # Trần chung cho cả group = trần của row dài nhất — group đã được
             # bucket theo độ dài phoneme nên trần vẫn sát với từng row.
@@ -634,13 +732,21 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         text_overrides: Optional[Dict[str, str]] = None,
         content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
         math_mode: bool = False,
+        max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS,
+        fade_in_ms: float = 0.0,
+        reading_style: Optional[str] = None,
         **kwargs: Any,
     ) -> np.ndarray:
         """Synthesize ``text`` into one 48 kHz waveform.
 
-        ``style`` is deprecated and ignored (kept only so older code keeps running):
-        the reading style comes from the reference voice, so output is always the
-        natural style.
+        ``style`` is deprecated and ignored (kept only so older code keeps running).
+
+        ``reading_style`` selects a trained reading style listed by
+        :meth:`capabilities` (``"tu_nhien"``, ``"tin_tuc"``, ``"doc_truyen"`` on the
+        released checkpoint). ``None`` (default) is the natural style. It is not an
+        emotion control, and on the released checkpoint with preset voices its
+        effect was not separable from noise (see ``docs/reading_style.md``).
+        An unknown name raises ``ValueError``.
 
         ``phoneme_dict`` optionally overrides the phonemes of specific words, e.g.
         ``{"chánh": "tʃˈeɜɲ"}`` (whole word, case-insensitive, matched after text
@@ -654,9 +760,11 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         ``content_guard(audio, sample_rate, normalized_text)`` returns the audio
         to use for each completed chunk before joining and watermarking.
         """
+        style_kw = self._style_request(style, reading_style, kwargs)
         if math_mode:
             text = prepare_math_text(text)
-        speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
+        speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes,
+                                                   max_ref_seconds)
 
         chunks, gaps = normalize_to_chunks_v3_with_gaps(
             text, max_chars=max_chars, text_overrides=text_overrides
@@ -668,7 +776,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         sampling = dict(
             temperature=temperature, top_k=top_k, top_p=top_p,
             max_new_frames=max_new_frames, repetition_penalty=repetition_penalty,
-            repetition_window=repetition_window,
+            repetition_window=repetition_window, **style_kw,
         )
         # GPU gộp các chunk vào cùng forward; CPU/1-chunk chạy tuần tự (xem _infer_chunks).
         all_wavs = self._infer_chunks(
@@ -677,6 +785,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         if content_guard is not None:
             all_wavs = [content_guard(wav, self.sample_rate, chunk)
                         for chunk, wav in zip(chunks, all_wavs)]
+        if fade_in_ms:
+            all_wavs = [fade_in(wav, self.sample_rate, fade_in_ms) for wav in all_wavs]
 
         # Im lặng theo loại ranh giới: ngắt đoạn > hết câu > ngắt trong câu.
         final_wav = join_audio_chunks(
@@ -705,6 +815,9 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         text_overrides: Optional[Dict[str, str]] = None,
         content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
         math_mode: bool = False,
+        max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS,
+        fade_in_ms: float = 0.0,
+        reading_style: Optional[str] = None,
         **kwargs: Any,
     ) -> Generator[np.ndarray, None, None]:
         """Synthesize ``text`` and yield 48 kHz float32 audio as it is generated.
@@ -721,9 +834,12 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         """
         if content_guard is not None:
             raise ValueError("content_guard requires infer() or infer_batch(); streaming audio is already emitted")
+        fade_in(np.zeros(0, dtype=np.float32), self.sample_rate, fade_in_ms)   # validate early
+        style_kw = self._style_request(style, reading_style, kwargs)
         if math_mode:
             text = prepare_math_text(text)
-        speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
+        speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes,
+                                                   max_ref_seconds)
         chunks, gaps = normalize_to_chunks_v3_with_gaps(
             text, max_chars=max_chars, text_overrides=text_overrides
         )
@@ -731,16 +847,17 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         sampling = dict(
             temperature=temperature, top_k=top_k, top_p=top_p,
             repetition_penalty=repetition_penalty, repetition_window=repetition_window,
+            **style_kw,
         )
         sched = self._get_stream_scheduler()
         if sched is not None:
             per_chunk = self._stream_chunks_gpu(sched, chunks, speaker_emb, ref_codes,
-                                                use_ref_codes, max_new_frames, sampling,
-                                                phoneme_dict)
+                                                use_ref_codes, max_new_frames,
+                                                sampling, phoneme_dict)
         else:
             per_chunk = self._stream_chunks_engine(chunks, speaker_emb, ref_codes,
-                                                   use_ref_codes, max_new_frames, sampling,
-                                                   phoneme_dict)
+                                                   use_ref_codes, max_new_frames,
+                                                   sampling, phoneme_dict)
         sr = self.sample_rate
         last_out: Optional[np.ndarray] = None   # mẩu audio cuối đã phát của chunk trước
         for ci, subs in enumerate(per_chunk):
@@ -748,6 +865,9 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
             for sub in subs:
                 if sub is None or len(sub) == 0:
                     continue
+                if first and fade_in_ms:
+                    # Only the first piece of a text chunk: later pieces continue it.
+                    sub = fade_in(sub, sr, fade_in_ms)
                 if first and last_out is not None:
                     # Khoảng nghỉ giữa hai text chunk = TỔNG theo loại ranh giới, cùng
                     # bảng với join_audio_chunks. Audio chunk trước đã phát đi nên không
@@ -842,6 +962,9 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         text_overrides: Optional[Dict[str, str]] = None,
         content_guard: Optional[Callable[[np.ndarray, int, str], np.ndarray]] = None,
         math_mode: bool = False,
+        max_ref_seconds: float = DEFAULT_MAX_REF_SECONDS,
+        fade_in_ms: float = 0.0,
+        reading_style: Optional[str] = None,
         **kwargs: Any,
     ) -> List[np.ndarray]:
         """Synthesize many texts, returning one waveform each (same order as ``texts``).
@@ -855,17 +978,19 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         ``content_guard`` checks each completed chunk before regrouping and
         watermarking, just as in :meth:`infer`.
         """
+        style_kw = self._style_request(style, reading_style, kwargs)
         if math_mode:
             texts = [prepare_math_text(t) for t in texts]
         if not texts:
             return []
 
-        speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes)
+        speaker_emb, ref_codes = self._resolve_ref(voice, ref_audio, denoise, use_ref_codes,
+                                                   max_ref_seconds)
         bs = self.max_batch_size if batch_size is None else max(1, int(batch_size))
         sampling = dict(
             temperature=temperature, top_k=top_k, top_p=top_p,
             max_new_frames=max_new_frames, repetition_penalty=repetition_penalty,
-            repetition_window=repetition_window,
+            repetition_window=repetition_window, **style_kw,
         )
 
         # Cắt chunk từng text, nhớ chunk thuộc text nào (owner) và gaps để join lại.
@@ -891,6 +1016,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         if content_guard is not None:
             flat_wavs = [content_guard(wav, self.sample_rate, chunk)
                          for chunk, wav in zip(flat_chunks, flat_wavs)]
+        if fade_in_ms:
+            flat_wavs = [fade_in(wav, self.sample_rate, fade_in_ms) for wav in flat_wavs]
 
         # Gom wav về đúng text (thứ tự flat_wavs khớp flat_chunks/owner), rồi join từng text.
         grouped: List[List[np.ndarray]] = [[] for _ in texts]

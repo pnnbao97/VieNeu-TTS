@@ -100,9 +100,11 @@ class V3TurboBatchEngine:
     def _prompt_embeds(self, req) -> torch.Tensor:
         # Each request carries its own reference (speaker_emb + ref_codes) and optional
         # use_ref_codes switch. The speaker anchor is added to every prefill row.
-        # A "style" key in the request is accepted but ignored (deprecated): the style
-        # is implied by the reference, so the head token is always the natural style.
-        style_id = self.tts._resolve_style_id()
+        # A "style" key in the request is accepted but ignored (deprecated).
+        # "style_token_id" (set by the SDK for `reading_style`) picks the head token.
+        style_id = req.get("style_token_id")
+        if style_id is None:
+            style_id = self.tts._resolve_style_id()
         phonemes = req.get("phonemes")
         if phonemes is None:
             from vieneu_utils.phonemize_text import phonemize_text_with_emotions
