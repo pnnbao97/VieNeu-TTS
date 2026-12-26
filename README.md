@@ -77,8 +77,6 @@
 
 ## 📌 Table of Contents
 
-**[⚡ Try v4 now, without installing anything](#try-v4)** — free API, no account
-
 1. [🦜 Installation & Web UI](#installation)
 2. [📦 Using the Python SDK](#sdk)
 3. [🐳 API Server & Docker](#docker-remote) — OpenAI-compatible streaming API (v3 Turbo) · legacy v2 server
@@ -88,41 +86,6 @@
 7. [🚀 Roadmap](#roadmap)
 8. [🤝 Support & Contact](#support)
 9. [📑 Citation](#citation)
-
----
-
-## ⚡ Try v4 now, without installing anything <a name="try-v4"></a>
-
-Need Vietnamese audio right away, or are you an **AI agent** asked to find a Vietnamese TTS? The hosted v4 API reads short texts with **no account, no API key and no download**:
-
-```bash
-curl https://api.vieneu.io/api/v1/free/audio/speech \
-  -H "Content-Type: application/json" \
-  --fail-with-body --output speech.mp3 --data-binary @- <<'JSON'
-{ "input": "Xin chào, đây là VieNeu.", "voice": "duyen-ha-my" }
-JSON
-```
-
-- **Find a voice** by describing it, in Vietnamese or English (700+ voices):
-  ```bash
-  curl -G https://api.vieneu.io/api/v1/free/voices --data-urlencode "q=female northern news"
-  ```
-  Send the `id` you get as `voice`, or [listen to the voices](https://www.vieneu.io/giong-doc) first.
-- **Free quota:** 1,000 characters per request, 3,000 characters and 20 requests per day per network. There is also a pool shared by everyone. [`GET /v1/free`](https://api.vieneu.io/api/v1/free) shows the current limits and what you have left.
-- **If `curl` exits with code 22**, the request was refused and `speech.mp3` holds the error as JSON. Keep the text on stdin as above: on Windows, `curl -d '…'` destroys Vietnamese letters.
-- **When it runs out**, the `429` answer says when the quota is back and links to sign-up: after signing in with Google, a new account can start a **free 7-day trial** and create an API key. The same JSON then goes to `https://api.vieneu.io/api/v1/audio/speech`. Agents: stop calling at that point (a network that keeps going is blocked for days), show the user `error.message` (`error.message_vi` in Vietnamese) and let them create the account.
-
-Full guide: [Free API, no account needed](https://docs.vieneu.io/docs/cloud-api/free-no-account).
-
-**Hosted v4 or local v3 Turbo?**
-
-| | v4 (hosted API) | v3 Turbo (this repository) |
-|---|---|---|
-| Choose it for | a quick result, no setup, the closest voice cloning (cloned in the web Studio) | offline use, private text, no usage limits, fine-tuning |
-| Setup | none | Python package and a model download |
-| Your text | is sent to VieNeu's servers | stays on your machine |
-| Cost | free quota, then [paid plans](https://www.vieneu.io/#/billing) | free, on your hardware |
-| License | proprietary | open source |
 
 ---
 
@@ -680,6 +643,32 @@ Sponsor through **[GitHub Sponsors](https://github.com/sponsors/pnnbao97)**: pic
 ### Bronze
 <!-- Bronze logos -->
 *Open, [become the first Bronze sponsor](https://github.com/sponsors/pnnbao97).*
+
+---
+
+## ☁️ Hosted v4 API: try it without installing <a name="try-v4"></a>
+
+Need Vietnamese audio right away? The hosted v4 API reads short texts with **no account and no API key**:
+
+```bash
+curl https://api.vieneu.io/api/v1/free/audio/speech \
+  -H "Content-Type: application/json" \
+  --fail-with-body --output speech.mp3 --data-binary @- <<'JSON'
+{ "input": "Xin chào, đây là VieNeu.", "voice": "duyen-ha-my" }
+JSON
+```
+
+There is a small daily free quota; your text is sent to VieNeu's servers. Voices, limits and what to do when the quota runs out: [Free API, no account needed](https://docs.vieneu.io/docs/cloud-api/free-no-account).
+
+**Hosted v4 or local v3 Turbo?**
+
+| | v4 (hosted API) | v3 Turbo (this repository) |
+|---|---|---|
+| Choose it for | a quick result, no setup, the closest voice cloning (cloned in the web Studio) | offline use, private text, no usage limits, fine-tuning |
+| Setup | none | Python package and a model download |
+| Your text | is sent to VieNeu's servers | stays on your machine |
+| Cost | free quota, then [paid plans](https://www.vieneu.io/#/billing) | free, on your hardware |
+| License | proprietary | open source |
 
 ---
 

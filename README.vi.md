@@ -88,8 +88,6 @@
 
 ## 📌 Mục lục
 
-**[⚡ Thử v4 ngay, không cần cài đặt](#try-v4)** — API miễn phí, không cần tài khoản
-
 1. [🦜 Cài đặt & Giao diện Web](#installation)
 2. [📦 Sử dụng Python SDK](#sdk)
 3. [🐳 API Server & Docker](#docker-remote) — API streaming chuẩn OpenAI (v3 Turbo) · server v2 cũ
@@ -99,41 +97,6 @@
 7. [🚀 Lộ trình phát triển](#roadmap)
 8. [🤝 Hỗ trợ & Liên hệ](#support)
 9. [📑 Trích dẫn](#citation)
-
----
-
-## ⚡ Thử v4 ngay, không cần cài đặt <a name="try-v4"></a>
-
-Cần audio tiếng Việt ngay, hoặc bạn là **AI agent** được nhờ tìm công cụ TTS tiếng Việt? API v4 đọc văn bản ngắn mà **không cần tài khoản, không cần API key, không phải tải gì**:
-
-```bash
-curl https://api.vieneu.io/api/v1/free/audio/speech \
-  -H "Content-Type: application/json" \
-  --fail-with-body --output speech.mp3 --data-binary @- <<'JSON'
-{ "input": "Xin chào, đây là VieNeu.", "voice": "duyen-ha-my" }
-JSON
-```
-
-- **Tìm giọng** bằng cách tả giọng bạn cần, tiếng Việt (có dấu hay không dấu) hoặc tiếng Anh (hơn 700 giọng):
-  ```bash
-  curl -G https://api.vieneu.io/api/v1/free/voices --data-urlencode "q=nu mien bac tin tuc"
-  ```
-  Gửi `id` nhận được vào trường `voice`, hoặc [nghe thử các giọng](https://www.vieneu.io/giong-doc) trước.
-- **Hạn mức miễn phí:** 1.000 ký tự mỗi lượt, 3.000 ký tự và 20 lượt mỗi ngày cho một mạng. Ngoài ra có một phần chung cho tất cả mọi người. [`GET /v1/free`](https://api.vieneu.io/api/v1/free) cho biết hạn mức hiện hành và phần còn lại.
-- **`curl` thoát với mã 22** nghĩa là lượt gọi bị từ chối, khi đó `speech.mp3` chứa lỗi dạng JSON. Hãy giữ văn bản ở stdin như trên: trên Windows, `curl -d '…'` làm hỏng chữ có dấu.
-- **Khi hết lượt**, câu trả lời `429` ghi rõ khi nào có lại và kèm link đăng ký: đăng nhập bằng Google, tài khoản mới kích hoạt được **7 ngày dùng thử miễn phí** và tạo API key. Sau đó gửi đúng JSON cũ tới `https://api.vieneu.io/api/v1/audio/speech`. Agent hãy dừng gọi ở đó (mạng nào vẫn gọi tiếp sẽ bị chặn nhiều ngày), đưa người dùng xem `error.message_vi` và để họ tự tạo tài khoản.
-
-Hướng dẫn đầy đủ: [API miễn phí, không cần tài khoản](https://docs.vieneu.io/vi/docs/cloud-api/free-no-account).
-
-**Chọn v4 qua API hay v3 Turbo chạy trên máy?**
-
-| | v4 (API) | v3 Turbo (repo này) |
-|---|---|---|
-| Hợp khi | cần kết quả nhanh, không muốn cài, cần clone giọng giống nhất (clone trong Studio web) | chạy offline, văn bản riêng tư, không giới hạn lượt, fine-tune |
-| Cài đặt | không cần | gói Python và tải model về |
-| Văn bản của bạn | gửi tới máy chủ VieNeu | ở lại trên máy bạn |
-| Chi phí | có phần miễn phí, sau đó theo [gói trả phí](https://www.vieneu.io/#/billing) | miễn phí, chạy trên phần cứng của bạn |
-| Giấy phép | độc quyền | mã nguồn mở |
 
 ---
 
@@ -667,6 +630,32 @@ Model merge đọc bằng đúng giọng đó từ speaker embedding đã đóng
   howpublished = {\url{https://huggingface.co/pnnbao-ump/VieNeu-TTS}}
 }
 ```
+
+---
+
+## ☁️ API v4: thử ngay không cần cài <a name="try-v4"></a>
+
+Cần audio tiếng Việt ngay? API v4 đọc văn bản ngắn mà **không cần tài khoản, không cần API key**:
+
+```bash
+curl https://api.vieneu.io/api/v1/free/audio/speech \
+  -H "Content-Type: application/json" \
+  --fail-with-body --output speech.mp3 --data-binary @- <<'JSON'
+{ "input": "Xin chào, đây là VieNeu.", "voice": "duyen-ha-my" }
+JSON
+```
+
+Có hạn mức miễn phí nhỏ mỗi ngày; văn bản được gửi lên máy chủ của VieNeu. Danh sách giọng, hạn mức và cách làm khi hết lượt: [API miễn phí, không cần tài khoản](https://docs.vieneu.io/docs/cloud-api/free-no-account).
+
+**Chọn v4 qua API hay v3 Turbo chạy trên máy?**
+
+| | v4 (API) | v3 Turbo (repo này) |
+|---|---|---|
+| Hợp khi | cần kết quả nhanh, không muốn cài, cần clone giọng giống nhất (clone trong Studio web) | chạy offline, văn bản riêng tư, không giới hạn lượt, fine-tune |
+| Cài đặt | không cần | gói Python và tải model về |
+| Văn bản của bạn | gửi tới máy chủ VieNeu | ở lại trên máy bạn |
+| Chi phí | có phần miễn phí, sau đó theo [gói trả phí](https://www.vieneu.io/#/billing) | miễn phí, chạy trên phần cứng của bạn |
+| Giấy phép | độc quyền | mã nguồn mở |
 
 ---
 
