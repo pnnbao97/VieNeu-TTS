@@ -49,6 +49,16 @@ def _isolated_out_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(srt_speech, "_OUT_DIR", str(tmp_path / "out"))
 
 
+@pytest.mark.parametrize("body, expected", [
+    ("Nếu x < 5 thì <i>giảm</i> tốc độ.", "Nếu x < 5 thì giảm tốc độ."),
+    ("1<2 và 3>2.", "1<2 và 3>2."),
+    (r'{\an8}<font color="red"><b>1 < 2</b></font>', "1 < 2"),
+])
+def test_comparisons_survive_subtitle_formatting(body, expected):
+    cues = parse_srt(f"1\n00:00:01,000 --> 00:00:02,000\n{body}\n")
+    assert [cue.text for cue in cues] == [expected]
+
+
 def test_out_of_range_minutes_and_seconds_are_rejected():
     with pytest.raises(ValueError):
         parse_srt("1\n00:00:00,000 --> 99:99:99,999\nxin chào\n")
