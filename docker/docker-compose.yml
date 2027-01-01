@@ -1,8 +1,8 @@
 x-base-config: &base-config
   volumes:
-    - ./:/workspace
+    - ..:/workspace
     - huggingface_cache:/home/app/.cache/huggingface
-    - ./output_audio:/workspace/output_audio
+    - ../output_audio:/workspace/output_audio
   env_file:
     - path: .env
       required: false
