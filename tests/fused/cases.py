@@ -52,6 +52,30 @@ def test_single_token_greedy_matches_batched_after_penalty(temperature):
     assert actual.ndim == 0 and actual.item() == expected.item() == 1
 
 
+@pytest.mark.parametrize("top_p", [0.0, -0.1])
+@pytest.mark.parametrize("top_k", [0, 3])
+def test_single_token_nonpositive_top_p_matches_unfiltered(top_p, top_k):
+    pytest.importorskip("transformers")
+    from vieneu._v3_turbo_engine.modeling_v3_turbo import _sample_token
+
+    logits = torch.tensor([2.5, 2.0, 1.5, -0.5, -2.0])
+    torch.manual_seed(123)
+    expected = _sample_token(logits, temperature=0.8, top_k=top_k, top_p=1.0)
+    torch.manual_seed(123)
+    actual = _sample_token(logits, temperature=0.8, top_k=top_k, top_p=top_p)
+    assert actual.ndim == 0 and actual.item() == expected.item()
+
+
+def test_single_token_positive_top_p_still_filters():
+    pytest.importorskip("transformers")
+    from vieneu._v3_turbo_engine.modeling_v3_turbo import _sample_token
+
+    logits = torch.tensor([10.0, 0.0, -10.0])
+    torch.manual_seed(123)
+    for _ in range(10):
+        assert _sample_token(logits, temperature=1.0, top_k=0, top_p=0.5).item() == 0
+
+
 def test_gpu_history_penalises_like_the_host_sampler():
     """Cùng logits, cùng lịch sử → cùng logits sau phạt (greedy để so được)."""
     B, n_vq, V = 2, 2, 32
