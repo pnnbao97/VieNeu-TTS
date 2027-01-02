@@ -116,7 +116,7 @@ class NeuCodecOnnx:
     Lightweight ONNX-based decoder for NeuCodec.
     Does not require PyTorch or the full neucodec package.
     """
-    def __init__(self, onnx_path: str):
+    def __init__(self, onnx_path: str, providers=None, device: str = "cpu"):
         try:
             import onnxruntime
         except ImportError as e:
@@ -129,10 +129,13 @@ class NeuCodecOnnx:
         so = onnxruntime.SessionOptions()
         so.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_ENABLE_ALL
         
-        # Determine providers
-        # Default to CPU for now as requested for 'lightweight'
-        providers = ["CPUExecutionProvider"]
-        
+        from vieneu_utils.onnx import select_onnx_providers
+        providers = select_onnx_providers(
+            onnxruntime.get_available_providers(),
+            device=device,
+            requested_providers=providers,
+        )
+
         self.session = onnxruntime.InferenceSession(
             onnx_path,
             sess_options=so,
@@ -141,14 +144,14 @@ class NeuCodecOnnx:
         self.sample_rate = 24_000
 
     @classmethod
-    def from_pretrained(cls, repo_id: str, filename: str = "model.onnx", hf_token: Optional[str] = None):
+    def from_pretrained(cls, repo_id: str, filename: str = "model.onnx", hf_token: Optional[str] = None, providers=None, device: str = "cpu"):
         from huggingface_hub import hf_hub_download
         onnx_path = hf_hub_download(
             repo_id=repo_id,
             filename=filename,
             token=hf_token
         )
-        return cls(onnx_path)
+        return cls(onnx_path, providers=providers, device=device)
 
     def decode_code(self, codes: np.ndarray) -> np.ndarray:
         """
