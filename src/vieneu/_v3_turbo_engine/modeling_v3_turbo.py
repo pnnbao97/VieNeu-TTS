@@ -255,7 +255,7 @@ def _sample_token(logits: torch.Tensor, temperature: float=1.0, top_k: int=0, to
     else:
         cand_logits, cand_idx = torch.sort(logits, descending=True)
     probs = cand_logits.softmax(-1)
-    if top_p < 1.0:
+    if 0.0 < top_p < 1.0:
         keep = (probs.cumsum(-1) - probs) < top_p              # nucleus within candidates
         probs = probs * keep
     choice = torch.multinomial(probs, num_samples=1)
