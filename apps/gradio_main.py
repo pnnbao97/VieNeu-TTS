@@ -739,7 +739,8 @@ def load_model(backbone_choice: str, codec_choice: str, device_choice: str,
 
             using_lmdeploy = False
         
-        current_backbone = backbone_choice
+        effective_backbone = "Custom Model (v3 Turbo)" if is_custom_v3_turbo else backbone_choice
+        current_backbone = effective_backbone
         current_codec = codec_choice
         model_loaded = True
         
@@ -828,18 +829,18 @@ def load_model(backbone_choice: str, codec_choice: str, device_choice: str,
             
             slot_dd_update = gr.update(choices=CONV_VOICES_CACHE)
             
-            tab_c = gr.update(visible=_supports_cloning(backbone_choice))
+            tab_c = gr.update(visible=_supports_cloning(effective_backbone))
         else:
             # Missing voices.json case
             msg = "⚠️ Không tìm thấy file voices.json. Vui lòng dùng Tab Voice Cloning."
             voice_update = gr.update(choices=[msg], value=msg, interactive=False)
             slot_dd_update = gr.update(choices=[])
             
-            tab_c = gr.update(visible=_supports_cloning(backbone_choice))
+            tab_c = gr.update(visible=_supports_cloning(effective_backbone))
 
         # Conversation tab: available for v2 (sequential) and v3 Turbo (batched).
         is_v2 = (backbone_choice == "VieNeu-TTS-v2 (GPU)" or backbone_choice == "VieNeu-TTS-v2 (CPU)")
-        is_v3_conv = "v3" in (backbone_choice or "").lower()
+        is_v3_conv = "v3" in (effective_backbone or "").lower()
         conv_tab_update = gr.update(visible=is_v2 or is_v3_conv)
 
         # Update all MAX_SPEAKERS slot dropdowns
@@ -2362,7 +2363,7 @@ with gr.Blocks(theme=theme, css=css, title="VieNeu-TTS", head=head_html) as demo
                 text_update,
                 temp_update,
                 gr.update(choices=dev_choices, value=initial_dev),
-                gr.update(visible=clone_ok),   # cloning_elements_group
+                gr.update(visible=clone_ok or is_custom),   # cloning_elements_group
                 gr.update(visible=clone_ok),   # tab_custom — clone tab (v3 + v2 GPU)
                 gr.update(value=16 if is_v3 else 4),  # max_batch_size_run — v3 batches chunks (slider up to 64)
                 gr.update(visible=not is_v3),  # use_lmdeploy_cb — irrelevant for v3 (PyTorch, no LMDeploy)
