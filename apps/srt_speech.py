@@ -25,7 +25,8 @@ import numpy as np
 import soundfile as sf
 
 _TIME = re.compile(r"(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})")
-_TAG = re.compile(r"<[^>]+>|\{[^}]+\}")
+# A comparison like "x < 5" must not consume the next formatting tag.
+_TAG = re.compile(r"<(?:/?[A-Za-z]|[!?])[^<>]*>|\{[^}]+\}")
 
 # Input limits. A feature film's subtitles are ~2 h and ~2,000 cues, so these
 # leave plenty of room while keeping the output buffer bounded
