@@ -346,6 +346,20 @@ def _measured_pause_ms(joined, sr):
     return best * 10
 
 
+@pytest.mark.parametrize("prefix", [0, 960])
+def test_edge_silence_counts_sound_in_a_partial_window(prefix):
+    sr = 48000
+    # The last streaming fragment can be shorter than the 10 ms window.
+    wav = np.concatenate([np.zeros(prefix, np.float32), np.full(240, 0.1, np.float32)])
+    assert edge_silence(wav, sr) == (prefix, 0)
+    assert pause_pad_samples(wav, np.ones(480, np.float32), sr, 0.1) == 4800
+
+
+def test_edge_silence_counts_a_quiet_partial_window_as_tail():
+    wav = np.concatenate([np.ones(480, np.float32), np.zeros(240, np.float32)])
+    assert edge_silence(wav, 48000) == (0, 240)
+
+
 def test_edge_silence_and_trim_and_fade():
     sr = 16000
     wav = _tone_with_silence(sr, 0.30, 0.50, 0.25)

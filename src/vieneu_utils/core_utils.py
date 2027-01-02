@@ -201,14 +201,14 @@ def edge_silence(
     cửa sổ ``win_s``, dưới ``thresh_db`` là im lặng). Wav toàn im lặng -> ``(len, 0)``."""
     n_samp = int(wav.size)
     win = max(1, int(win_s * sr))
-    n_win = n_samp // win
-    if n_win == 0:
-        return n_samp, 0
+    n_win, remainder = divmod(n_samp, win)
     env = np.abs(wav[: n_win * win]).reshape(n_win, win).mean(1)
+    if remainder:
+        env = np.append(env, np.abs(wav[-remainder:]).mean())
     above = np.flatnonzero(env > 10 ** (thresh_db / 20))
     if not above.size:
         return n_samp, 0
-    return int(above[0]) * win, n_samp - (int(above[-1]) + 1) * win
+    return int(above[0]) * win, max(0, n_samp - (int(above[-1]) + 1) * win)
 
 
 def trim_and_fade(
