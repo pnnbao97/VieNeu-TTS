@@ -62,9 +62,9 @@ class V3TurboLoraDataset(Dataset):
         max_length: hard cap on sequence length; rows whose target audio cannot fit
             together with the prompt and the EOS row are dropped up front (a truncated
             sequence would lose its EOS and teach the model to never stop).
-        style: speaking-style label of the data (``config.style_labels``); the SDK
-            always synthesises with the default (natural) style, so keep the default
-            unless you know why.
+        style: speaking-style label of the data (``config.style_labels``). A voice
+            trained on a non-default label must be synthesised with the same
+            ``reading_style=``; keep the default unless you know why.
     """
 
     def __init__(

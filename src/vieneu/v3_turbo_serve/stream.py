@@ -299,7 +299,8 @@ class V3TurboStreamScheduler:
     def submit(self, *, phonemes: str, speaker_emb, ref_codes, use_ref_codes: bool = True,
                temperature: float = 0.8, top_k: int = 25, top_p: float = 0.95,
                repetition_penalty: float = 1.2, max_new_frames: int = 300,
-               repetition_window: Optional[int] = None) -> StreamHandle:
+               repetition_window: Optional[int] = None,
+               style_token_id: Optional[int] = None) -> StreamHandle:
         # Checked in the caller's thread: a bad value must fail this call, not
         # the worker every stream shares (NaN reaching multinomial on CUDA is a
         # device-side assert that poisons the whole process).
@@ -312,6 +313,7 @@ class V3TurboStreamScheduler:
             phonemes=phonemes, speaker_emb=speaker_emb, ref_codes=ref_codes,
             use_ref_codes=use_ref_codes, temperature=temperature, top_k=top_k, top_p=top_p,
             repetition_penalty=repetition_penalty, max_new_frames=max(0, int(max_new_frames)),
+            style_token_id=style_token_id,
         ))
         with self._cv:   # same lock as _shutdown: nothing is queued after its drain
             if self._error is not None:

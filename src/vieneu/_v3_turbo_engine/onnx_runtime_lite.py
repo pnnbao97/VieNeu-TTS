@@ -387,7 +387,8 @@ class OnnxV3LiteEngine:
               ref_audio=None, ref_text=None, ref_phonemes=None,
               temperature: float = 0.8, top_k: int = 25, top_p: float = 0.95,
               max_new_frames: int = 300, repetition_penalty: float = 1.2,
-              repetition_window: int = DEFAULT_REP_WINDOW, frame_cap: bool = True, **_kw):
+              repetition_window: int = DEFAULT_REP_WINDOW, frame_cap: bool = True,
+              style_token_id: Optional[int] = None, **_kw):
         if ref_codes is None and ref_audio is not None:
             speaker_emb, ref_codes = self.prepare_reference(ref_audio, use_ref_codes=use_ref_codes)
         if phonemes is None:
@@ -400,7 +401,7 @@ class OnnxV3LiteEngine:
             max_new_frames = min(max_new_frames, max_expected_frames(phonemes))
         if not use_ref_codes:
             ref_codes = None
-        style_id = self._resolve_style_id()
+        style_id = self._resolve_style_id() if style_token_id is None else style_token_id
         anchor = self._speaker_anchor(speaker_emb)
         rows = self._build_rows(phonemes, ref_codes, style_id)
         prompt_embeds = self._embed_rows(rows, anchor)              # (1, T, H)
@@ -494,7 +495,8 @@ class OnnxV3LiteEngine:
                      max_new_frames: int = 300, chunk_frames: int = 25,
                      repetition_penalty: float = 1.2,
                      repetition_window: int = DEFAULT_REP_WINDOW,
-                     frame_cap: bool = True, **_kw) -> Generator[np.ndarray, None, None]:
+                     frame_cap: bool = True, style_token_id: Optional[int] = None,
+                     **_kw) -> Generator[np.ndarray, None, None]:
         """Native low-latency streaming: yields 48 kHz audio as frames are produced.
 
         Uses the MOSS streaming codec (decode_step), which is bit-exact to the full
@@ -506,7 +508,7 @@ class OnnxV3LiteEngine:
                              speaker_emb=speaker_emb, use_ref_codes=use_ref_codes,
                              temperature=temperature, top_k=top_k, top_p=top_p,
                              max_new_frames=max_new_frames, repetition_penalty=repetition_penalty,
-                             repetition_window=repetition_window)
+                             repetition_window=repetition_window, style_token_id=style_token_id)
             return
         if phonemes is None:
             from vieneu_utils.phonemize_text import phonemize_text_with_emotions
@@ -516,7 +518,7 @@ class OnnxV3LiteEngine:
             max_new_frames = min(max_new_frames, max_expected_frames(phonemes))
         if not use_ref_codes:
             ref_codes = None
-        style_id = self._resolve_style_id()
+        style_id = self._resolve_style_id() if style_token_id is None else style_token_id
         anchor = self._speaker_anchor(speaker_emb)
         rows = self._build_rows(phonemes, ref_codes, style_id)
         prompt_embeds = self._embed_rows(rows, anchor)
